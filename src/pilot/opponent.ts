@@ -28,7 +28,6 @@ function valid(request: OpponentRequest | undefined, available: OpponentCapabili
 }
 
 export const opponentChoice = () => chosen;
-export const opponentSupported = (request: OpponentRequest) => Boolean(capability && valid(request, capability));
 
 function draw() {
   if (!capability || !chosen) return;

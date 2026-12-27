@@ -7,7 +7,7 @@ import { townPortrait } from './icons';
 import { closeReport, forget, noticeAnswer, openedFor, openReport, orphan, renderOrphans, setUpReport } from './panel';
 import { flush, justRated, repaint, setUp, stars, unsentName } from './rating';
 import { start, unfinished, unfinishedTown, unfinishedOpponent } from './start';
-import { opponentChoice, opponentDetails, opponentSupported, setOpponentCapability } from './opponent';
+import { opponentChoice, opponentDetails, setOpponentCapability } from './opponent';
 import { read, remove, write } from './storage';
 import { button, element, explain, icon, mapNumber, notify, refocus, townName } from './ui';
 
@@ -551,10 +551,8 @@ void ready.then(async listed => {
   render();
   // Collect a map whose answer was lost before the page was closed or reloaded.
   if (asked === null && unfinished()) {
-    const pending = unfinishedOpponent();
-    if (pending && available && !opponentSupported(pending))
-      status.textContent = 'The AI strength options have changed. Choose a strength for your next map.';
-    else void begin(undefined, 'Collecting the map you asked for…', unfinishedTown(), pending);
+    // The backend pins an accepted key to its original release, even after rollback.
+    void begin(undefined, 'Collecting the map you asked for…', unfinishedTown(), unfinishedOpponent());
   } else if (sharedCode && unfinished(sharedCode)) void begin(sharedCode);
   else if (asked === null && listed) firstMap();
   const hours = available?.reminder_hours ?? 3;
