@@ -144,6 +144,29 @@ summary { cursor: pointer; font-weight: bold; color: var(--gold); }
 .town[aria-pressed=true] { border-image-source: url(../../pilot/art/slot-on.webp); border-image-slice: 10; border-image-width: 6px; box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffe08a; }
 .town[aria-pressed=true] img { filter: none; }
 .town:disabled { cursor: default; opacity: .6; }
+#opponent-choice { margin-top: 12px; min-width: 0; }
+#opponent-choice legend { width: 100%; margin-bottom: 4px; }
+#opponent-choice legend label { text-align: center; font-size: .95rem; margin-bottom: 0; }
+#opponent-choice select {
+  font: inherit; color: var(--bright); background: #101725; border: 1px solid #947747;
+  border-radius: 3px; min-width: 0; min-height: 44px; padding: 5px 26px 5px 9px;
+}
+#opponent-choice select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#opponent-choice select:disabled { opacity: .65; }
+#opponent-preset { width: 100%; font-weight: bold; }
+#opponent-categories {
+  display: grid; gap: 5px; padding: 8px; margin-top: 6px; background: var(--well);
+  border: 1px solid #94774780; border-radius: 3px;
+}
+#opponent-categories > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; font-size: .9rem; }
+#opponent-categories label { color: var(--text); font-weight: normal; margin: 0; }
+.opponent-info { font-size: .9rem; }
+#current-opponent { margin-top: 6px; }
+#current-opponent .opponent-info { padding: 4px 8px; border: 1px solid #94774780; background: var(--well); border-radius: 3px; }
+.opponent-info dl { margin-top: 4px; }
+.opponent-info dl div { display: flex; justify-content: space-between; gap: 10px; padding-block: 4px; }
+.opponent-info dl dd { color: var(--gold); text-align: right; }
+.opponent-info summary { width: fit-content; }
 #pane-actions { margin-top: 10px; }
 #pane-actions > * { flex: 1 1 auto; white-space: nowrap; }
 #generate.primary { flex-basis: 100%; order: -1; min-height: 58px; font-size: 1.15rem; }
@@ -320,6 +343,7 @@ dialog .actions { justify-content: center; }
   .vista { order: 2; min-height: 0; aspect-ratio: 896 / 640; margin: 6px -8px 0; border-width: 18px; border-image-width: 26px; filter: none; }
   .details > :is(#before, #after) { order: 3; }
   .details > .progress-line { order: 4; }
+  .details > #current-opponent { order: 4; }
   .details > .facts { order: 6; margin-top: 10px; }
   .welcome { grid-template-columns: minmax(0, 1fr); text-align: center; gap: 2px; padding: 0; }
   .welcome .actions { justify-content: center; flex-wrap: wrap; }
@@ -350,6 +374,7 @@ dialog .actions { justify-content: center; }
   .masthead { gap: 8px; }
   #open-map { font-size: .85rem; border-width: 8px 18px; border-image-width: 8px 18px; gap: 4px; white-space: nowrap; }
   #pane-title { font-size: 1.4rem; }
+  #opponent-categories > div { grid-template-columns: 1fr; gap: 4px; }
   .primary.wide { border-width: 12px 32px; border-image-width: 12px 32px; font-size: 1.25rem; min-height: 64px; }
   #pane-actions > .secondary { border-width: 9px 17px; border-image-width: 9px 17px; font-size: .9rem; gap: 5px; }
   #pane-actions > * { min-width: 0; }

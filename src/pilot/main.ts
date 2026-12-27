@@ -1,12 +1,13 @@
 import './style.css';
 import { ApiError, codePattern, deletePlay, downloadUrl, hadSession, hidePlay, listPlays, openSession, previewUrl,
-  readMap, readOptions, remote, unreachable, type FeedbackState, type MapInfo, type Play } from './api';
+  readMap, readOptions, remote, unreachable, type FeedbackState, type MapInfo, type OpponentRequest, type Play } from './api';
 import { asking, chooseQuestion, dismiss, listed, renderList, renderQuestion } from './adventures';
 import { pageSession, track } from './events';
 import { townPortrait } from './icons';
 import { closeReport, forget, noticeAnswer, openedFor, openReport, orphan, renderOrphans, setUpReport } from './panel';
 import { flush, justRated, repaint, setUp, stars, unsentName } from './rating';
-import { start, unfinished, unfinishedTown } from './start';
+import { start, unfinished, unfinishedTown, unfinishedOpponent } from './start';
+import { opponentChoice, opponentDetails, opponentSupported, setOpponentCapability } from './opponent';
 import { read, remove, write } from './storage';
 import { button, element, explain, icon, mapNumber, notify, refocus, townName } from './ui';
 
@@ -95,6 +96,15 @@ function renderPane() {
   element('current-code').textContent = code ? mapNumber(code) : '';
   element('fact-town').hidden = !map?.town;
   element('current-town').textContent = map?.town ? townName(map.town) : '';
+  const opponent = element('current-opponent');
+  opponent.hidden = !map?.opponent;
+  if (map?.opponent && opponent.dataset.code !== code) {
+    opponent.replaceChildren(opponentDetails(map.opponent));
+    opponent.dataset.code = code;
+  } else if (!map?.opponent) {
+    opponent.replaceChildren();
+    delete opponent.dataset.code;
+  }
   picture(map, code ?? '');
 
   const offer = state === 'ready' || state === 'shared';
@@ -126,6 +136,7 @@ function renderPane() {
   const thanked = downloaded && rated && asking() !== current!.id;
   const shown = Boolean(current) || offered;
   element('generate').hidden = !shown || thanked;
+  for (const id of ['generate', 'prepare']) element<HTMLButtonElement>(id).disabled = busy || !loaded;
   // The player has the file, so the next map is the main thing to do.
   element('generate').className = downloaded ? 'primary' : 'secondary';
   element('town-choice').hidden = !townList.length;
@@ -250,12 +261,13 @@ async function loadOptions() {
   const chosen = town || unfinishedTown() || '';
   town = townList.includes(chosen) ? chosen : '';
   renderTowns();
+  setOpponentCapability(options.opponent);
   return options;
 }
 
 function setBusy(next: boolean) {
   busy = next;
-  for (const id of ['prepare', 'generate', 'town-choice', 'retry'])
+  for (const id of ['prepare', 'generate', 'town-choice', 'opponent-choice', 'retry'])
     element<HTMLButtonElement>(id).disabled = next;
   if (next) download.setAttribute('aria-disabled', 'true');
   else download.removeAttribute('aria-disabled');
@@ -263,7 +275,7 @@ function setBusy(next: boolean) {
 }
 
 // A new map, or a play of the map with this code. A failure leaves the shown map as it was.
-async function begin(mapCode?: string, message = mapCode ? 'Opening the map…' : 'Making your map…', asked?: string) {
+async function begin(mapCode?: string, message = mapCode ? 'Opening the map…' : 'Making your map…', asked?: string, opponent?: OpponentRequest) {
   if (busy) return undefined;
   const held = document.activeElement;
   setBusy(true);
@@ -276,7 +288,7 @@ async function begin(mapCode?: string, message = mapCode ? 'Opening the map…' 
     const { created, play } = await start(mapCode, asked, {
       waiting: () => { status.textContent = 'Still working on it. Keep this page open…'; },
       expired: sessionExpired,
-    });
+    }, mapCode ? undefined : opponent);
     if (mapCode !== sharedCode) leaveLink();
     addPlay(play);
     show(play);
@@ -286,8 +298,8 @@ async function begin(mapCode?: string, message = mapCode ? 'Opening the map…' 
   } catch (error) {
     status.textContent = explain(error);
     const code = error instanceof ApiError ? error.code : '';
-    if (code === 'town_unavailable') void loadOptions().then(render);
-    else retry = () => void begin(mapCode, message, asked);
+    if (code === 'town_unavailable' || code === 'opponent_unavailable') await loadOptions();
+    else retry = () => void begin(mapCode, message, asked, opponent);
     return undefined;
   } finally {
     setBusy(false);
@@ -298,7 +310,7 @@ async function begin(mapCode?: string, message = mapCode ? 'Opening the map…' 
 
 // For the town that is chosen in the list.
 async function another() {
-  const play = await begin(undefined, undefined, town || undefined);
+  const play = await begin(undefined, undefined, town || undefined, opponentChoice());
   if (play) element('adventure').scrollIntoView({ block: 'nearest' });
 }
 
@@ -454,7 +466,7 @@ setUp({ saved, lost, changed: render, thanks: play => [
 ] });
 setUpReport({ saved, lost, join: (code, message) => begin(code, message) });
 
-element('prepare').addEventListener('click', () => void begin(undefined, undefined, town || undefined));
+element('prepare').addEventListener('click', () => void begin(undefined, undefined, town || undefined, opponentChoice()));
 element('generate').addEventListener('click', () => void another());
 element('retry').addEventListener('click', () => retry?.());
 element('more').addEventListener('click', () => { if (cursor) void loadGames(cursor); });
@@ -517,7 +529,7 @@ function firstMap() {
     return;
   }
   write('auto', true);
-  void begin().then(play => {
+  void begin(undefined, undefined, undefined, opponentChoice()).then(play => {
     autoMade = play?.id;
   });
 }
@@ -529,6 +541,7 @@ const options = loadOptions();
 ready = loadGames();
 if (sharedCode) void loadShared(sharedCode).then(render);
 void ready.then(async listed => {
+  const available = await options;
   loaded = true;
   const downloaded = plays.find(play => play.downloaded_at);
   if (downloaded && read('revisited') !== pageSession) { // Once for each visit.
@@ -537,10 +550,14 @@ void ready.then(async listed => {
   }
   render();
   // Collect a map whose answer was lost before the page was closed or reloaded.
-  if (asked === null && unfinished()) void begin(undefined, 'Collecting the map you asked for…', unfinishedTown());
-  else if (sharedCode && unfinished(sharedCode)) void begin(sharedCode);
+  if (asked === null && unfinished()) {
+    const pending = unfinishedOpponent();
+    if (pending && available && !opponentSupported(pending))
+      status.textContent = 'The AI strength options have changed. Choose a strength for your next map.';
+    else void begin(undefined, 'Collecting the map you asked for…', unfinishedTown(), pending);
+  } else if (sharedCode && unfinished(sharedCode)) void begin(sharedCode);
   else if (asked === null && listed) firstMap();
-  const hours = (await options)?.reminder_hours ?? 3;
+  const hours = available?.reminder_hours ?? 3;
   chooseQuestion(plays, hours);
   render();
 });

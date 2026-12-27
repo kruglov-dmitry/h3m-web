@@ -1,6 +1,15 @@
 // The browser side of docs/valley-api.openapi.yaml.
 import { read, write } from './storage';
 
+export type OpponentPreset = 'standard' | 'challenging' | 'hard';
+export type OpponentRequest = { preset: OpponentPreset } | { preset: 'custom'; categories: Record<string, string> };
+export type OpponentCapability = {
+  levels: string[];
+  categories: string[];
+  presets: Record<OpponentPreset, Record<string, string>>;
+};
+export type OpponentInfo = { requested: OpponentRequest; resolved: Record<string, string> };
+
 export type Play = {
   id: string;
   map_code: string;
@@ -13,8 +22,9 @@ export type Play = {
   feedback_revision: number;
   enjoyment: number | null;
   outcome: Outcome | null;
+  opponent?: OpponentInfo;
 };
-export type MapInfo = Pick<Play, 'map_code' | 'name' | 'file_name' | 'town'>;
+export type MapInfo = Pick<Play, 'map_code' | 'name' | 'file_name' | 'town' | 'opponent'>;
 export type Outcome = 'won' | 'lost' | 'stopped' | 'in_progress' | 'load_failed' | 'crashed' | 'not_played';
 // Questionnaire version 2. Nothing is required, and fields this page does not know are kept.
 export type Answers = { [field: string]: string | number | string[] | undefined };
@@ -94,15 +104,26 @@ function checkPlay(play: Play) {
 }
 
 export async function readOptions() {
-  const { data } = await call<{ towns: string[]; reminder_hours: number }>('GET', '/options');
+  const { data } = await call<{ towns: string[]; reminder_hours: number; opponent?: OpponentCapability }>('GET', '/options');
   if (!Array.isArray(data.towns) || !data.towns.every(town => typeof town === 'string')) throw new ApiError(200, 'unknown');
+  if (data.opponent) {
+    const { levels, categories, presets } = data.opponent;
+    const strings = (value: unknown): value is string[] => Array.isArray(value)
+      && value.length > 0 && value.every(item => typeof item === 'string') && new Set(value).size === value.length;
+    if (!strings(levels) || !strings(categories) || !presets ||
+        !(['standard', 'challenging', 'hard'] as const).every(preset => {
+          const map = presets[preset];
+          return map && Object.keys(map).length === categories.length && categories.every(name => levels.includes(map[name]));
+        })) delete data.opponent;
+  }
   return data;
 }
 
 export const readMap = async (code: string) => checkMap((await call<MapInfo>('GET', `/maps/${code}`)).data);
 
-export async function startPlay(key: string, mapCode?: string, town?: string) {
-  const { status, data } = await call<Play>('POST', '/plays', mapCode ? { map_code: mapCode } : town ? { town } : {},
+export async function startPlay(key: string, mapCode?: string, town?: string, opponent?: OpponentRequest) {
+  const body = mapCode ? { map_code: mapCode } : { ...(town && { town }), ...(opponent && { opponent }) };
+  const { status, data } = await call<Play>('POST', '/plays', body,
     { 'Idempotency-Key': key }, 90_000);
   return { created: status === 201, play: checkPlay(data) };
 }

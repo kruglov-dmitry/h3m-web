@@ -55,6 +55,8 @@
           <div><dt><span class="icon icon-version" aria-hidden="true"></span>Version</dt><dd>SoD / Complete</dd></div>
         </dl>
 
+        <div id="current-opponent" hidden></div>
+
         <div id="before">
           <button type="button" class="primary wide" id="prepare" hidden><span class="icon icon-random" aria-hidden="true"></span>Create a map</button>
           <a class="button primary wide" id="download" download hidden><span class="icon icon-download" aria-hidden="true"></span>Download map</a>
@@ -74,6 +76,12 @@
         <fieldset id="town-choice" hidden>
           <legend>Town for the next map: <output id="town-chosen">Random</output></legend>
           <div id="towns" class="towns"></div>
+        </fieldset>
+
+        <fieldset id="opponent-choice" hidden>
+          <legend><label for="opponent-preset">AI strength for the next map</label></legend>
+          <select id="opponent-preset"></select>
+          <div id="opponent-categories" hidden></div>
         </fieldset>
 
         <div class="actions" id="pane-actions">

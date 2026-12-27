@@ -13,6 +13,11 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const codeForm = /^[A-HJ-NP-Z2-9]{10}$/;
 const TOWNS = ['castle', 'rampart', 'tower', 'inferno', 'necropolis', 'dungeon', 'stronghold', 'fortress', 'conflux'];
+const OPPONENT_CATEGORIES = ['base_development', 'starting_resources', 'starting_army', 'hero_development', 'timed_reinforcements'];
+const OPPONENT_LEVELS = ['standard', 'enhanced', 'strong', 'very_strong'];
+const strengths = levels => Object.fromEntries(OPPONENT_CATEGORIES.map((category, index) => [category, levels[index] ?? levels[0]]));
+const OPPONENT = { categories: OPPONENT_CATEGORIES, levels: OPPONENT_LEVELS,
+  presets: { standard: strengths(['standard']), challenging: strengths(['enhanced']), hard: strengths(['strong']) } };
 const NAMES = ['The Forgotten Pass', 'Crown of Ashes', 'The Emerald Crossing', 'Gold beneath the Mountains', 'The Silent Ford'];
 const KINDS = ['page_view', 'map_preview_viewed', 'town_selected', 'map_download_initiated', 'map_revisited', 'map_shared',
   'rating_prompt_shown', 'rating_prompt_dismissed'];
@@ -51,8 +56,8 @@ async function mock() {
     faults: [], towns: [...TOWNS], reminderHours: 3, preview: true, clock: Date.parse('2026-12-24T11:00:00Z') };
   const problem = (status, code, headers = {}) => ({ status, headers, json: { code, request_id: randomUUID() } });
   const mapInfo = code => {
-    const { name, file_name, town } = state.maps.get(code);
-    return { map_code: code, name, file_name, town };
+    const { name, file_name, town, opponent } = state.maps.get(code);
+    return { map_code: code, name, file_name, town, ...(opponent && { opponent }) };
   };
   const shown = play => ({ id: play.id, ...mapInfo(play.map_code), created_at: play.created_at,
     downloaded_at: play.downloaded_at, questionnaire_version: play.version, feedback_revision: play.feedback_revision,
@@ -122,7 +127,7 @@ async function mock() {
         'Content-Disposition': `attachment; filename="${map.file_name}"` } };
     }
     if (path === '/options' && method === 'GET')
-      return { status: 200, json: { towns: state.towns, reminder_hours: state.reminderHours } };
+      return { status: 200, json: { towns: state.towns, reminder_hours: state.reminderHours, ...(state.opponent && { opponent: state.opponent }) } };
     if (!guest) return problem(401, 'session_required');
     if (path === '/plays' && method === 'GET') {
       if ([...url.searchParams.keys()].some(name => !['cursor', 'limit'].includes(name))) return violation('query');
@@ -134,8 +139,8 @@ async function mock() {
     if (path === '/plays' && method === 'POST') {
       const key = headers['idempotency-key'] ?? '';
       if (!uuid.test(key)) return violation('key');
-      if (headers['content-type'] !== 'application/json' || !body || Object.keys(body).length > 1 ||
-          Object.keys(body).some(name => !['map_code', 'town'].includes(name)) || ('town' in body && !TOWNS.includes(body.town)))
+      if (headers['content-type'] !== 'application/json' || !body || ('map_code' in body && Object.keys(body).length > 1) ||
+          Object.keys(body).some(name => !['map_code', 'town', 'opponent'].includes(name)) || ('town' in body && !TOWNS.includes(body.town)))
         return violation('body');
       const slot = guest + key, before = state.keys.get(slot);
       if (before) {
@@ -144,10 +149,22 @@ async function mock() {
       }
       if (body.map_code && !state.maps.has(body.map_code)) return problem(404, 'not_found');
       if (body.town && !state.towns.includes(body.town)) return problem(409, 'town_unavailable');
+      if (body.opponent && !state.opponent) return problem(409, 'opponent_unavailable');
+      if (body.opponent) {
+        const { preset, categories } = body.opponent;
+        if (preset === 'custom' ? !categories || !same(Object.keys(categories).sort(), [...state.opponent.categories].sort())
+          || Object.values(categories).some(level => !state.opponent.levels.includes(level))
+          : !state.opponent.presets[preset] || categories !== undefined) return violation('opponent');
+      }
       const old = body.map_code && state.plays.find(play => play.guest === guest && play.map_code === body.map_code);
       // A random town where the service offers the choice.
       const town = body.town ?? state.towns[state.plays.length % state.towns.length];
       const play = old || state.addPlay(guest, body.map_code ?? state.addMap(town));
+      if (!body.map_code && state.opponent) {
+        const requested = body.opponent ?? { preset: 'standard' };
+        state.maps.get(play.map_code).opponent = { requested,
+          resolved: requested.preset === 'custom' ? requested.categories : state.opponent.presets[requested.preset] };
+      }
       play.hidden = false;
       state.keys.set(slot, { body: JSON.stringify(body), play });
       return { status: old ? 200 : 201, json: shown(play) };
@@ -410,6 +427,109 @@ const tests = {
     await button(page, 'Random').click();
     await another(page);
     assert.deepEqual(posted(api).at(-1).body, {});
+  },
+  async 'AI strengths default to Standard and use all advertised presets'({ api, open }) {
+    api.opponent = OPPONENT;
+    const page = await open('/');
+    await ready(page);
+    const choice = field(page, 'AI strength for the next map');
+    assert.equal(await choice.inputValue(), 'standard');
+    assert.deepEqual(posted(api).at(-1).body, { opponent: { preset: 'standard' } });
+    assert.equal(await page.locator('#current-opponent summary').innerText(), 'AI strength: Standard');
+    for (const preset of ['challenging', 'hard', 'standard']) {
+      await choice.selectOption(preset);
+      assert.equal(await page.locator('#opponent-categories').isVisible(), false);
+      await another(page);
+      assert.deepEqual(posted(api).at(-1).body, { opponent: { preset } });
+    }
+  },
+  async 'AI custom strengths are independent, accessible on mobile, and retained after reload'({ api, open, shot }) {
+    api.opponent = OPPONENT;
+    const page = await open('/', { quiet: true, size: { width: 360, height: 800 } });
+    const choice = field(page, 'AI strength for the next map');
+    await choice.selectOption('challenging');
+    await choice.selectOption('custom');
+    const labels = ['Base development', 'Starting resources', 'Starting army', 'Hero development', 'Timed reinforcements'];
+    assert.deepEqual(await Promise.all(labels.map(name => field(page, name).inputValue())), Array(5).fill('enhanced'));
+    const levels = ['strong', 'standard', 'very_strong', 'enhanced', 'strong'];
+    for (const [index, name] of labels.entries()) await field(page, name).selectOption(levels[index]);
+    await field(page, 'Starting army').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await field(page, 'Hero development').evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await shot(page, 'opponent-custom-mobile');
+    const requested = { preset: 'custom', categories: strengths(levels) };
+    await button(page, 'Tower').click();
+    await button(page, 'Create a map').click();
+    await ready(page);
+    assert.deepEqual(posted(api).at(-1).body, { town: 'tower', opponent: requested });
+    await download(page);
+    await reloaded(page);
+    assert.equal(await choice.inputValue(), 'custom');
+    assert.deepEqual(await Promise.all(labels.map(name => field(page, name).inputValue())), levels);
+    await page.locator('#current-opponent summary').click();
+    assert.match(await page.locator('#current-opponent').innerText(), /Starting army\s+Very strong/);
+    assert.equal(await games(page).locator('.opponent-info summary').innerText(), 'AI strength: Custom');
+    await games(page).locator('.opponent-info summary').click();
+    assert.match(await games(page).locator('.opponent-info').innerText(), /Starting resources\s+Standard/);
+    const map = await code(page);
+    const shared = await open(`/m/${map}`, { fresh: true });
+    await shared.locator('#current-opponent summary').waitFor();
+    assert.equal(await shared.locator('#current-opponent summary').innerText(), 'AI strength: Custom');
+    await download(shared);
+    assert.deepEqual(posted(api).at(-1).body, { map_code: map });
+  },
+  async 'AI pending custom settings and idempotency key survive reload'({ api, open }) {
+    api.opponent = OPPONENT;
+    const page = await open('/', { quiet: true });
+    await field(page, 'AI strength for the next map').selectOption('custom');
+    await field(page, 'Starting resources').selectOption('very_strong');
+    let release;
+    api.faults.push({ method: 'POST', path: PLAYS }, { method: 'POST', path: PLAYS, hold: new Promise(done => { release = done; }) });
+    await button(page, 'Create a map').click();
+    await until(() => api.count('POST', PLAYS) === 2);
+    assert.equal(await field(page, 'AI strength for the next map').isDisabled(), true);
+    await page.reload();
+    release();
+    await ready(page);
+    assert.ok(posted(api).every(entry => same(entry.body, posted(api)[0].body)));
+    assert.equal(new Set(posted(api).map(entry => entry.key)).size, 1);
+    assert.equal(api.plays.length, 1);
+    assert.equal(await field(page, 'Starting resources').inputValue(), 'very_strong');
+  },
+  async 'AI custom changes use a new key after a retryable failure'({ api, open }) {
+    api.opponent = OPPONENT;
+    const page = await open('/');
+    await ready(page);
+    await field(page, 'AI strength for the next map').selectOption('custom');
+    await field(page, 'Starting resources').selectOption('enhanced');
+    api.faults.push({ method: 'POST', path: PLAYS, before: [503, 'unavailable'] });
+    await page.locator('#generate').click();
+    await mapStatus(page, 'paused or busy');
+    const before = posted(api).at(-1);
+    await field(page, 'Starting resources').selectOption('strong');
+    await another(page);
+    const after = posted(api).at(-1);
+    assert.notEqual(after.key, before.key);
+    assert.equal(after.body.opponent.categories.starting_resources, 'strong');
+  },
+  async 'AI options disappear on legacy releases and custom preference is reset'({ api, open }) {
+    api.opponent = OPPONENT;
+    const page = await open('/', { quiet: true });
+    const choice = field(page, 'AI strength for the next map');
+    await choice.selectOption('custom');
+    await field(page, 'Starting resources').selectOption('very_strong');
+    api.opponent = undefined;
+    await button(page, 'Create a map').click();
+    await mapStatus(page, 'AI strength options changed');
+    await page.locator('#opponent-choice').waitFor({ state: 'hidden' });
+    await button(page, 'Create a map').click();
+    await ready(page);
+    assert.deepEqual(posted(api).at(-1).body, {});
+    assert.equal(await page.locator('#current-opponent').isVisible(), false);
+    api.opponent = OPPONENT;
+    await reloaded(page);
+    assert.equal(await choice.inputValue(), 'standard');
   },
   async 'a map from before names no town and no towns hide the choice'({ api, open }) {
     api.towns = [];

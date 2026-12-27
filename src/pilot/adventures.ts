@@ -3,6 +3,7 @@ import { downloadUrl, previewUrl, type Play } from './api';
 import { pageSession, track } from './events';
 import { answer, labels, stars, unsentName, type Unsent } from './rating';
 import { read, write } from './storage';
+import { opponentDetails, opponentSummary } from './opponent';
 import { ago, button, day, element, icon, mapNumber, refocus, townName } from './ui';
 
 export type Actions = { share(play: Play): void; report(play: Play): void; install(play: Play): void; remove(play: Play): void };
@@ -89,7 +90,9 @@ function row(play: Play, actions: Actions) {
   // The stars show these two already.
   told.className = status === 'rated' || status === 'unrated' ? 'state unseen' : 'state';
   told.textContent = words;
-  about.append(name, meta, told);
+  about.append(name, meta);
+  if (play.opponent) about.append(opponentDetails(play.opponent));
+  about.append(told);
   const buttons = document.createElement('div');
   buttons.className = 'actions';
   const link = document.createElement('a');
@@ -152,7 +155,7 @@ export function renderQuestion(plays: Play[]) {
   if (!play) return;
   element('welcome-question').textContent = `How was ${play.name}?`;
   element('welcome-meta').textContent =
-    [`Downloaded ${ago(play.downloaded_at!)}`, play.town ? townName(play.town) : '', 'Medium'].filter(Boolean).join(' · ');
+    [`Downloaded ${ago(play.downloaded_at!)}`, play.town ? townName(play.town) : '', 'Medium', opponentSummary(play.opponent)].filter(Boolean).join(' · ');
   const widget = stars('welcome', play, '');
   if (element('welcome-stars').firstChild !== widget) element('welcome-stars').replaceChildren(widget);
   element('welcome-actions').hidden = Boolean(play.enjoyment);

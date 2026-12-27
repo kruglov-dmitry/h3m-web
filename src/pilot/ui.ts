@@ -73,6 +73,7 @@ export function explain(error: unknown): string {
     case 'unavailable': return `The service is paused or busy. Try again ${again}.`;
     case 'generation_failed': return `This map did not work out, so nothing was saved. Try again to get another one.${reference}`;
     case 'pending': return 'Your map is still being made. Try again in a moment to collect it.';
+    case 'opponent_unavailable': return 'The AI strength options changed. Choose a strength and try again.';
     case 'town_unavailable': return 'This town cannot be chosen right now. Take another one or Random.';
     case 'deleted': return 'That adventure was already removed. Press the button again to start a new one.';
     case 'key_conflict': return 'That request could not be continued. Press the button again to start over.';
