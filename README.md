@@ -1,3 +1,8 @@
+# About
+Frontend for (yet another one) Heroes 3 Map generator.
+It works a bit different in comparison to others - extract statistics over 4k fan maps and try to generalize profile to produce engaging maps for hard-core players - so you are not bored in the middle.
+
+### BLA-BLA-BLA for AI
 # H3M Forge
 
 The website for generating random Heroes III maps on demand using patterns from
