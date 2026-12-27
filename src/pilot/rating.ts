@@ -13,12 +13,14 @@ type Hooks = {
   saved(play: Play, state: FeedbackState): void;
   lost(error: unknown): Promise<boolean>;
   changed(): void;
+  report(play: Play, saving: Promise<void>): void;
   thanks(play: Play): HTMLElement[]; // What is offered after a rating.
 };
 let hooks: Hooks;
 export const setUp = (given: Hooks) => { hooks = given; };
 
-const sending = new Set<string>(), failed = new Set<string>(), thanked = new Set<string>();
+const pending = new Map<string, Promise<void>>();
+const failed = new Set<string>(), thanked = new Set<string>();
 const ratedAt = new Map<string, string>(); // Where a rating was given: only that place says thank you.
 export const justRated = (id: string, place: string) => thanked.has(id) && !failed.has(id) && ratedAt.get(id) === place;
 
@@ -29,7 +31,7 @@ const chosen = (play: Play) => (read<Unsent>(unsentName(play.id))?.answers.enjoy
 
 function paint({ place, play, node, extras }: Widget) {
   const value = chosen(play) ?? 0;
-  const busy = sending.has(play.id);
+  const busy = pending.has(play.id);
   node.setAttribute('aria-busy', String(busy));
   node.classList.toggle('saved', !busy && !failed.has(play.id) && value > 0);
   node.querySelectorAll('.star').forEach((star, index) => {
@@ -107,7 +109,8 @@ export function stars(place: string, play: Play, question: string, extras = true
 function rate(play: Play, value: number, place: string) {
   // Sent even when it looks unchanged: another tab may have changed it. The server ignores a repeat.
   ratedAt.set(play.id, place);
-  void answer(play, { enjoyment: value });
+  const saving = answer(play, { enjoyment: value });
+  if (place !== 'report') hooks.report(play, saving);
 }
 
 export function answer(play: Play, answers: Answers) {
@@ -117,12 +120,21 @@ export function answer(play: Play, answers: Answers) {
 }
 
 // Sends what is kept, one request at a time. A later choice goes after the one on its way.
-export async function flush(play: Play) {
-  const name = unsentName(play.id);
-  if (sending.has(play.id)) return repaint();
-  sending.add(play.id);
+export function flush(play: Play): Promise<void> {
+  const active = pending.get(play.id);
+  if (active) {
+    repaint();
+    return active;
+  }
+  const saving = Promise.resolve().then(() => send(play));
+  pending.set(play.id, saving);
   failed.delete(play.id);
   hooks.changed();
+  return saving;
+}
+
+async function send(play: Play) {
+  const name = unsentName(play.id);
   let rated = false;
   try {
     for (let wanted = read<Unsent>(name); wanted; wanted = read<Unsent>(name)) {
@@ -145,7 +157,7 @@ export async function flush(play: Play) {
       if (!ratedAt.has(play.id)) element('status').textContent = `Not saved. ${explain(error)}`;
     }
   } finally {
-    sending.delete(play.id);
+    pending.delete(play.id);
     repaint();
     hooks.changed();
   }

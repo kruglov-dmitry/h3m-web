@@ -26,9 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run build:pilot
-      - run: npm run test:pilot
       - run: npm run build:public
+      - run: npm run test:pilot
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

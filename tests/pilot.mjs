@@ -674,7 +674,7 @@ const tests = {
     await page.waitForLoadState('networkidle');
     assert.equal(await page.locator('#adventure').getAttribute('data-state'), 'shared');
     assert.equal(await code(page), map);
-    assert.equal(await page.title(), `${name} · Valley Map Forge`);
+    assert.equal(await page.title(), `${name} · H3M Forge`);
     assert.equal(await page.locator('#current-town').innerText(), 'Necropolis');
     assert.equal(await page.locator('#preview').getAttribute('src'), `/api/maps/${map}/preview`);
     assert.equal(api.sessions.size, 0);
@@ -693,7 +693,7 @@ const tests = {
     assert.equal(api.plays.length, 1);
     await another(page); // Moving on leaves the link.
     assert.equal(new URL(page.url()).pathname, '/');
-    assert.equal(await page.title(), 'Valley Map Forge');
+    assert.equal(await page.title(), 'H3M Forge — Heroes III Random Map Generator');
   },
   async 'a shared map is still offered when joining fails'({ api, open }) {
     const map = api.addMap('castle');
@@ -715,7 +715,7 @@ const tests = {
     await mapStatus(page, 'could not be found');
     await page.locator('#adventure[data-state=empty]').waitFor();
     assert.equal(await page.locator('#prepare').isVisible(), true);
-    assert.equal(await page.title(), 'Valley Map Forge');
+    assert.equal(await page.title(), 'H3M Forge — Heroes III Random Map Generator');
     assert.equal(await page.locator('#download').isVisible(), false);
     assert.equal(api.plays.length, 0);
   },
@@ -738,6 +738,10 @@ const tests = {
     await shot(page, 'welcome');
     await until(() => kinds(api, 'rating_prompt_shown').length === 1 && kinds(api, 'map_revisited').length === 1);
     await star(page, '#welcome', 'Very good').click();
+    await page.locator('#report-fields:enabled').waitFor();
+    assert.match(await page.locator('#report-state').innerText(), new RegExp(api.maps.get(map).name));
+    assert.equal(await page.locator('#report-stars .star.on').count(), 4);
+    assert.match(await page.locator('#report-state').innerText(), /Your rating is saved/);
     await note(page, '#welcome').filter({ hasText: 'Thank you!' }).waitFor();
     assert.deepEqual(play.answers, { enjoyment: 4 });
     assert.equal(await page.locator('#welcome-actions').isVisible(), false);
@@ -827,6 +831,11 @@ const tests = {
     assert.deepEqual(api.plays[0].answers, { enjoyment: 2 });
     assert.deepEqual(api.log.filter(entry => entry.method === 'PATCH').map(entry => entry.body), [{ answers: { enjoyment: 2 } }]);
     assert.equal(await group.locator('.star.on').count(), 2);
+    await page.locator('#report-fields:enabled').waitFor();
+    assert.equal(await page.locator('#report-title').evaluate(item => item === document.activeElement), true);
+    assert.equal(await page.locator('#report-stars .star.on').count(), 2);
+    await button(page, 'Close report').click();
+    assert.equal(await page.locator('#report').isVisible(), false);
     assert.equal(await star(page, '#after-stars', 'Disappointing').evaluate(item => item === document.activeElement), true);
     assert.match(await games(page).innerText(), /Rated 2 of 5/);
     assert.equal(await games(page).locator('.star[aria-pressed=true]').getAttribute('aria-label'), 'Disappointing');
@@ -840,14 +849,23 @@ const tests = {
     await star(page, '#after-stars', 'Good').click();
     await until(() => api.count('PATCH', FEEDBACK) === 1);
     assert.equal(await page.locator('#after-stars .stars').getAttribute('aria-busy'), 'true');
+    assert.equal(await page.locator('#report').isVisible(), true);
+    assert.equal(await page.locator('#report-stars .star.on').count(), 3);
+    assert.equal(await button(page, 'Save answers').isEnabled(), false);
     for (const name of ['Poor', 'Excellent']) await star(page, '#after-stars', name).click();
     assert.equal(api.count('PATCH', FEEDBACK), 1);
     release();
     await note(page, '#after-stars').filter({ hasText: 'Thank you!' }).waitFor();
     assert.equal(api.plays[0].answers.enjoyment, 5);
     assert.equal(api.count('PATCH', FEEDBACK), 2);
+    await button(page, 'Close report').click();
     await star(page, '#games', 'Good').click();
+    await page.locator('#report-fields:enabled').waitFor();
     await until(() => api.plays[0].answers.enjoyment === 3);
+    assert.equal(await page.locator('#report-stars .star.on').count(), 3);
+    await pick(page, 'challenge', 'Just right');
+    await save(page);
+    assert.deepEqual(api.plays[0].answers, { enjoyment: 3, challenge: 'just_right' });
     await page.locator('#after-stars .star[aria-pressed=true][aria-label=Good]').waitFor();
     await reloaded(page);
     assert.match(await games(page).innerText(), /Rated 3 of 5, good/);
@@ -869,12 +887,15 @@ const tests = {
     const page = await open('/');
     const map = await downloaded(page);
     await star(page, '#after-stars', 'Excellent').click();
-    await button(page, 'Generate another map').waitFor();
+    const generate = page.locator('#after-stars').getByRole('button', { name: 'Generate new map', exact: true });
+    await generate.waitFor();
+    assert.equal(await generate.getAttribute('title'), 'Generate a fresh random map using your selected settings.');
+    assert.equal(await generate.getAttribute('aria-describedby'), 'generate-description');
     assert.equal(await page.locator('#generate').isVisible(), false);
     await tell(page, page.locator('#after-stars').getByRole('button', { name: 'Tell us more' }));
     assert.equal(await page.locator('#report-stars .star.on').count(), 5);
     await button(page, 'Close').click();
-    await button(page, 'Generate another map').click();
+    await button(page, 'Generate new map').click();
     await page.locator('#adventure[data-state=ready]').waitFor();
     assert.notEqual(await code(page), map);
     assert.equal(api.plays.length, 2);
@@ -930,7 +951,7 @@ const tests = {
     const page = await open('/');
     await downloaded(page);
     await star(page, '#after-stars', 'Good').click();
-    await button(page, 'Generate another map').waitFor();
+    await page.locator('#after-stars').getByRole('button', { name: 'Generate new map', exact: true }).waitFor();
     api.faults.push({ method: 'PATCH', path: FEEDBACK, before: [503, 'unavailable'] });
     await star(page, '#after-stars', 'Excellent').click();
     await note(page, '#after-stars').filter({ hasText: 'not saved' }).waitFor();
@@ -1136,6 +1157,23 @@ const tests = {
     await save(page);
     assert.equal(api.plays[0].feedback_revision, 1);
   },
+  async 'play again offers Yes and No and preserves earlier Maybe answers'({ api, open }) {
+    const page = await open('/');
+    await downloaded(page);
+    const play = api.plays[0];
+    play.answers = { play_again: 'maybe' };
+    await tell(page);
+    const question = page.getByRole('group', { name: 'Would you play another map like this?' });
+    assert.deepEqual(await question.getByRole('radio').count(), 2);
+    assert.equal(await question.getByRole('radio', { name: 'Yes' }).isChecked(), false);
+    assert.equal(await question.getByRole('radio', { name: 'No' }).isChecked(), false);
+    await pick(page, 'outcome', 'Won');
+    await save(page);
+    assert.deepEqual(play.answers, { play_again: 'maybe', outcome: 'won' });
+    await pick(page, 'play_again', 'Yes');
+    await save(page);
+    assert.deepEqual(play.answers, { play_again: 'yes', outcome: 'won' });
+  },
   async 'stale edit offers both reports'({ api, open }) {
     const page = await open('/');
     await downloaded(page);
@@ -1309,7 +1347,7 @@ const tests = {
     await button(native, 'Share').click();
     await until(() => kinds(api, 'map_shared').some(event => event.source === 'native'));
     assert.deepEqual(await native.evaluate(() => window.shared),
-      { title: `${api.maps.get(map).name} · Valley Map Forge`, url: `${api.origin}/m/${map}` });
+      { title: `${api.maps.get(map).name} · H3M Forge`, url: `${api.origin}/m/${map}` });
     const bare = await open('/', { script: () => {
       Object.defineProperty(navigator, 'share', { value: undefined });
       Object.defineProperty(navigator, 'clipboard', { value: undefined });
@@ -1450,13 +1488,13 @@ const tests = {
     await page.route('**/api/events', route => route.abort());
     await star(page, '#after-stars', 'Good').click();
     await note(page, '#after-stars').filter({ hasText: 'Thank you!' }).waitFor();
-    await button(page, 'Generate another map').click();
+    await button(page, 'Generate new map').click();
     await page.locator('#adventure[data-state=ready]').waitFor();
     assert.equal(await page.locator('#notice').isVisible(), false);
   },
   async 'every screen size shows the download at once'({ api, open, shot }) {
     const { page, map } = await returning({ api, open });
-    const sizes = [[1920, 1080], [1440, 900], [1366, 768], [768, 1024], [390, 844], [360, 740]];
+    const sizes = [[1920, 1080], [1440, 900], [1366, 768], [1280, 720], [768, 1024], [390, 844], [360, 740]];
     const check = async (where, above, ...wide) => {
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
@@ -1470,7 +1508,7 @@ const tests = {
           const other = await page.locator(more).boundingBox();
           assert.ok(other && other.y + other.height <= height, `${where} ${width}×${height}: ${more} is cut`);
         }
-        await shot(page, `${where}-${width}x${height}`);
+        await shot(page, `${where}-${width}x${height}`, false);
       }
     };
     await reloaded(page);
@@ -1482,6 +1520,8 @@ const tests = {
     await check('welcome-ready', '#download');
     await button(page, 'Remind me later').click();
     await check('ready', '#download', '#preview', '#facts');
+    assert.equal(await page.locator('#generate').getAttribute('title'), 'Generate a fresh random map using your selected settings.');
+    assert.equal(await page.locator('#generate-description').textContent(), 'Generate a fresh random map using your selected settings.');
     await download(page);
     await tell(page);
     await openDetails(page);
@@ -1491,17 +1531,24 @@ const tests = {
     await check('shared-mine');
   },
   async 'built files expose nothing private'() {
-    const files = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile());
+    const files = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile() && !['CNAME', '.nojekyll'].includes(entry.name));
+    const site = JSON.parse(await readFile(process.env.VALLEY_PUBLIC_CONFIG ?? 'public-site.json', 'utf8'));
     assert.deepEqual([...new Set(files.map(file => extname(file.name)))].sort(), ['.css', '.html', '.js', '.png', '.svg', '.webp']);
     // "guarded" and "exploration" are words players read in the form; the measures of that name are not.
     const banned = /wasm|\bseeds?\b|profile|guarded(?!_places| places| treasures)|release|minimap|assignment|calibration|manifest|metric|research|playtest|generatorVersion|sourceMappingURL|V01|https?:\/\/(?!www\.w3\.org\/)/i;
     for (const file of files.filter(file => !['.png', '.webp'].includes(extname(file.name)))) {
-      const found = banned.exec(await readFile(resolve(file.parentPath, file.name), 'utf8'));
+      let content = await readFile(resolve(file.parentPath, file.name), 'utf8');
+      for (const url of [site.page, site.api, site.contact]) content = content.replaceAll(url, '');
+      const found = banned.exec(content);
       assert.equal(found?.[0], undefined, file.name);
     }
     const html = await readFile(resolve(dist, 'index.html'), 'utf8');
     assert.doesNotMatch(html, /<style|style=|\son\w+=|<script(?![^>]*\ssrc=)/i);
-    assert.match(html, /og:image" content="\/share\.png"/);
+    assert.ok(html.includes(`og:image" content="${site.page}/share.png"`));
+    assert.match(html, /About this site/);
+    assert.match(html, /<title>H3M Forge — Heroes III Random Map Generator<\/title>/);
+    assert.match(html, /Every adventure you rate helps us forge better maps\./);
+    assert.doesNotMatch(html, /Valley Map Forge/);
   },
 };
 
@@ -1534,9 +1581,9 @@ async function run(name, test) {
     await page.goto(api.origin + path);
     return page;
   };
-  const shot = async (page, file) => {
+  const shot = async (page, file, fullPage = true) => {
     if (process.env.VALLEY_SCREENSHOTS)
-      await page.screenshot({ path: resolve(process.env.VALLEY_SCREENSHOTS, `${file}.png`), fullPage: true });
+      await page.screenshot({ path: resolve(process.env.VALLEY_SCREENSHOTS, `${file}.png`), fullPage });
   };
   try {
     await test({ api, open, shot });

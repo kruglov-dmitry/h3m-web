@@ -4,17 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b111d">
-  <meta name="description" content="Original Heroes III maps, ready to download.">
+  <meta name="description" content="Generate random Heroes III maps on demand using patterns from 4,000+ handcrafted maps. Challenge your skills from day one to the final battle.">
   <meta name="robots" content="noindex">
   <!-- social -->
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <title>Valley Map Forge</title>
+  <title>H3M Forge — Heroes III Random Map Generator</title>
 </head>
 <body>
   <main>
     <header class="masthead">
       <span class="crest" aria-hidden="true"></span>
-      <div class="brand"><h1><a href="/">Valley Map Forge</a></h1><p>Original maps for Heroes III</p></div>
+      <div class="brand">
+        <h1><a href="/">H3M Forge</a></h1>
+        <p class="subtitle">Heroes III maps generated from the analysis of 4,000+ handcrafted maps.</p>
+        <p class="tagline">A challenge from day one to the final battle.</p>
+      </div>
       <button type="button" class="secondary" id="open-map"><span class="icon icon-open" aria-hidden="true"></span>Open map</button>
     </header>
 
@@ -85,7 +89,8 @@
         </fieldset>
 
         <div class="actions" id="pane-actions">
-          <button type="button" class="secondary" id="generate"><span class="icon icon-random" aria-hidden="true"></span>Generate another</button>
+          <button type="button" class="secondary" id="generate" title="Generate a fresh random map using your selected settings." aria-describedby="generate-description"><span class="icon icon-random" aria-hidden="true"></span>Generate new map</button>
+          <span id="generate-description" hidden>Generate a fresh random map using your selected settings.</span>
           <a class="button secondary" id="download-again" download hidden><span class="icon icon-download" aria-hidden="true"></span>Download again</a>
           <button type="button" class="secondary" id="share"><span class="icon icon-share" aria-hidden="true"></span>Share</button>
           <button type="button" class="quiet" id="tell-more" hidden>Tell us more</button>
@@ -106,12 +111,15 @@
     </div>
 
     <section class="report" id="report" aria-labelledby="report-title" hidden>
-      <h2 id="report-title" tabindex="-1">Tell us more</h2>
+      <header class="report-heading">
+        <h2 id="report-title" tabindex="-1">Tell us more</h2>
+        <button type="button" class="quiet" id="close-report-top">Close report</button>
+      </header>
       <p class="scope" id="report-state"></p>
       <div id="report-stars"></div>
       <form id="report-form" novalidate>
         <fieldset id="report-fields">
-          <p class="optional">Every question is optional. Answer what you like and save.</p>
+          <p class="optional">Your star rating saves automatically, even if you have not finished the game. Tell us what worked and what we should improve. Answer any of the optional questions below, then save your answers.</p>
           <fieldset data-field="outcome">
             <legend>How did it go?</legend>
             <div class="choices">
@@ -138,6 +146,10 @@
               <label><input type="radio" name="challenge" value="much_too_hard"><span>Much too hard</span></label>
             </div>
           </fieldset>
+          <div data-field="comment">
+            <label for="comment">Anything else you would like to tell us?</label>
+            <textarea id="comment" name="comment" rows="3" placeholder="What was fun, frustrating or missing? Specific moments help us improve the next maps."></textarea>
+          </div>
           <details data-group="opinions">
             <summary>What you liked and what to improve</summary>
             <fieldset data-field="liked">
@@ -169,16 +181,13 @@
           </details>
           <fieldset data-field="play_again">
             <legend>Would you play another map like this?</legend>
-            <div class="choices">
+            <div class="choices two">
               <label><input type="radio" name="play_again" value="yes"><span>Yes</span></label>
-              <label><input type="radio" name="play_again" value="maybe"><span>Maybe</span></label>
               <label><input type="radio" name="play_again" value="no"><span>No</span></label>
+              <!-- Preserve a previously saved Maybe until the player selects Yes or No. -->
+              <label hidden><input type="radio" name="play_again" value="maybe"><span>Maybe</span></label>
             </div>
           </fieldset>
-          <div data-field="comment">
-            <label for="comment">Anything else you would like to tell us?</label>
-            <textarea id="comment" name="comment" rows="3"></textarea>
-          </div>
           <details id="details" data-group="advanced">
             <summary>Details of your game</summary>
             <div data-field="decision_or_reason">
@@ -285,7 +294,7 @@
       <button type="button" class="secondary" id="more" hidden>Show older adventures</button>
     </section>
 
-    <p class="purpose">Your ratings improve the next maps, even when you did not finish the game.</p>
+    <p class="purpose">Every adventure you rate helps us forge better maps.</p>
     <!-- public-about -->
     <noscript>Enable JavaScript to get maps and rate them.</noscript>
 

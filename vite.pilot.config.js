@@ -4,9 +4,9 @@ import { defineConfig } from 'vite';
 
 const path = name => fileURLToPath(new URL(name, import.meta.url));
 
-// The public page is built with the file named here. Without it page and service share one address.
-const file = process.env.VALLEY_PUBLIC_CONFIG;
-const site = file ? publicSite(JSON.parse(readFileSync(file, 'utf8'))) : undefined;
+// All builds use the publication settings. The browser selects its API by origin.
+const file = process.env.VALLEY_PUBLIC_CONFIG ?? path('./public-site.json');
+const site = publicSite(JSON.parse(readFileSync(file, 'utf8')));
 
 function publicSite(config) {
   const wanted = ['page', 'api', 'contact', 'session_days', 'reports_kept', 'backup_days'];
@@ -36,11 +36,11 @@ function contact(value) {
   return target ? `<a href="${escape(target)}">${escape(value)}</a>` : escape(value);
 }
 
-// What a shared link shows elsewhere. Only the public build knows its own full address.
-const socialTags = [['property', 'og:type', 'website'], ['property', 'og:site_name', 'Valley Map Forge'],
-  ['property', 'og:title', 'Valley Map Forge'],
-  ['property', 'og:description', 'Original Heroes III maps, ready to download.'],
-  ['property', 'og:url', `${site?.page ?? ''}/`], ['property', 'og:image', `${site?.page ?? ''}/share.png`],
+// What a shared link shows elsewhere.
+const socialTags = [['property', 'og:type', 'website'], ['property', 'og:site_name', 'H3M Forge'],
+  ['property', 'og:title', 'H3M Forge'],
+  ['property', 'og:description', 'Generate random Heroes III maps on demand using patterns from 4,000+ handcrafted maps. Challenge your skills from day one to the final battle.'],
+  ['property', 'og:url', `${site.page}/`], ['property', 'og:image', `${site.page}/share.png`],
   ['name', 'twitter:card', 'summary_large_image']];
 const picture = path('./pilot/share.png'); // A stable name, so that links stay good.
 const social = {
@@ -55,7 +55,7 @@ const social = {
 // GitHub Pages sends no headers of our choosing, so the content policy travels in the page.
 const publicPage = {
   name: 'valley-public-page',
-  transformIndexHtml(html) {
+  transformIndexHtml(html, context) {
     const values = { ...site, contact: contact(site.contact) };
     const about = readFileSync(path('./pilot/public-about.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, name) => {
       if (!(name in values)) throw new Error(`public-about.html names an unknown ${name}`);
@@ -68,7 +68,9 @@ const publicPage = {
       if (!text.includes(mark)) throw new Error(`index.html lost ${mark}`);
       return text.replace(mark, () => value);
     };
-    return put(put(html, '<!-- public-about -->', about), '<meta charset="UTF-8">', `<meta charset="UTF-8">\n  ${head}`);
+    const page = put(html, '<!-- public-about -->', about);
+    // Vite development scripts need permissions that the built page does not.
+    return context.server ? page : put(page, '<meta charset="UTF-8">', `<meta charset="UTF-8">\n  ${head}`);
   },
 };
 
@@ -81,8 +83,8 @@ export default defineConfig({
   root: path('./pilot'),
   base: '/',
   publicDir: false,
-  define: { __VALLEY_API__: JSON.stringify(site?.api ?? '') },
-  plugins: site ? [social, publicPage] : [social],
+  define: { __VALLEY_API__: JSON.stringify(site.api), __VALLEY_PAGE__: JSON.stringify(site.page) },
+  plugins: [social, publicPage],
   build: {
     outDir: path('./dist-pilot'),
     emptyOutDir: true,

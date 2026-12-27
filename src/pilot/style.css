@@ -38,12 +38,14 @@ code { overflow-wrap: anywhere; font-size: .9em; }
 .icon-open { background-image: url(../../pilot/art/open.webp); }
 
 /* Header */
-.masthead { display: flex; align-items: center; gap: 6px 12px; min-height: 58px; margin-bottom: 6px; }
+.masthead { display: flex; align-items: center; gap: 6px 12px; min-height: 68px; margin-bottom: 6px; }
 .crest { flex: none; width: 52px; height: 52px; background: url(../../pilot/art/crest.webp) center / contain no-repeat; }
 .brand { flex: 1 1 0; min-width: 0; }
 h1 { color: var(--gold); font-size: 1.65rem; line-height: 1.1; }
 h1 a { text-decoration: none; }
-.brand p { color: var(--text); font-size: .88rem; text-shadow: 0 1px 2px #000; }
+.brand p { font-size: .88rem; line-height: 1.25; text-shadow: 0 1px 2px #000; }
+.brand .subtitle { color: var(--text); font-style: italic; }
+.brand .tagline { color: var(--gold); font-weight: bold; }
 
 /* Buttons: raised plates in a metal frame, pushed in while they are pressed. */
 input, textarea, button { font: inherit; color: inherit; }
@@ -222,10 +224,12 @@ summary { cursor: pointer; font-weight: bold; color: var(--gold); }
 
 /* The detailed report */
 .report { width: min(900px, 100%); margin: 16px auto 0; padding: 4px 14px; }
+.report-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .scope { margin: 4px 0 10px; color: var(--soft); font-size: .95rem; }
 #report-stars:not(:empty) { margin-bottom: 12px; }
 form, #report-fields { display: grid; gap: 16px; }
 .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choices.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .choices.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .choices label { position: relative; }
@@ -291,7 +295,7 @@ details[data-group] > :not(summary) { margin-bottom: 12px; }
 .plain:hover, .plain:focus-visible { background: #7c181ccc; color: var(--bright); }
 .menu-list .map-code { padding: 6px 14px; border-top: 1px solid var(--line); }
 
-.purpose { margin: 16px auto 0; text-align: center; color: var(--text); font-size: 1rem; text-shadow: 0 1px 2px #000; }
+.purpose { margin: 16px auto 0; text-align: center; color: var(--gold); font-size: 1rem; text-shadow: 0 1px 2px #000; }
 /* The public page's own section. A history row has a .about too. */
 section.about { margin-top: 18px; font-size: .92rem; }
 section.about h2 { font-size: 1.15rem; }
@@ -371,7 +375,12 @@ dialog .actions { justify-content: center; }
   h1 { font-size: 1.22rem; }
   .brand p { font-size: .76rem; }
   .crest { width: 44px; height: 44px; }
-  .masthead { gap: 8px; }
+  .masthead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; }
+  .brand { display: contents; }
+  .brand h1 { grid-column: 2; grid-row: 1; }
+  .brand p { grid-column: 2 / -1; }
+  #open-map { grid-column: 3; grid-row: 1; }
+  .crest { grid-column: 1; grid-row: 1; }
   #open-map { font-size: .85rem; border-width: 8px 18px; border-image-width: 8px 18px; gap: 4px; white-space: nowrap; }
   #pane-title { font-size: 1.4rem; }
   #opponent-categories > div { grid-template-columns: 1fr; gap: 4px; }

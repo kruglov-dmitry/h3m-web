@@ -90,7 +90,7 @@ const phases = {
       await outcome(page, 'Won').check();
       await save(page);
       await button(page, 'Close').click();
-      await button(page, 'Generate another map').click();
+      await button(page, 'Generate new map').click();
       await page.locator('#current-code').filter({ hasNotText: made }).waitFor();
       await page.locator('#adventure[data-state=ready]').waitFor();
       const spare = await shownCode(page);

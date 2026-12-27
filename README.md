@@ -1,6 +1,7 @@
-# Valley Map Forge
+# H3M Forge
 
-The website for generating, downloading and reviewing original Heroes III maps.
+The website for generating random Heroes III maps on demand using patterns from
+4,000+ handcrafted maps, downloading them and reviewing adventures.
 It communicates with the Valley backend over HTTP.
 
 ## Develop locally
@@ -37,8 +38,12 @@ Set `CHROME_EXECUTABLE` to use an installed Chromium browser.
 
 ## Publish
 
-A push to main runs the browser tests, builds the production site from
-`public-site.json`, validates the output, and deploys `dist-pilot/` to GitHub Pages.
+Both local and public builds use the same page, assets and `public-site.json`.
+The browser uses the public API when opened at the configured public page URL
+and otherwise sends API requests to its own origin.
+
+A push to main builds and validates the production site, runs browser tests
+against that same artifact, and deploys `dist-pilot/` to GitHub Pages.
 In repository Settings > Pages, select GitHub Actions and set the custom domain
 to h3m.dkruglov.com. Configure its DNS and enable HTTPS when available.
 The API address is h3m-map-api.dkruglov.com.

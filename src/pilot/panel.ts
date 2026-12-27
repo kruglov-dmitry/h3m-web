@@ -25,9 +25,10 @@ const status = element('report-status');
 type Report = { play: Play; base: number; saved: FeedbackState; carried: Values };
 let report: Report | undefined;
 let opener: Element | null = null;
+let openedId: string | undefined;
 let opened = 0; // Ignores the answer of a report that was closed or replaced meanwhile.
 
-export const openedFor = () => report?.play.id;
+export const openedFor = () => openedId;
 
 export function renderOrphans() {
   const rows = names('draft:').flatMap(name => {
@@ -103,8 +104,11 @@ function fill(values: Values) {
 
 function showState() {
   if (!report) return;
-  element('report-state').textContent = `${report.play.name} · ` + (report.saved.revision
-    ? 'Your answers are saved. You can change them at any time.' : 'You can save now and add more later.');
+  const answers = report.saved.answers ?? {};
+  const detailed = Object.keys(answers).some(name => name !== 'enjoyment');
+  element('report-state').textContent = `${report.play.name} · ` + (detailed
+    ? 'Your answers are saved. You can change them at any time.'
+    : answers.enjoyment ? 'Your rating is saved. You can add details below.' : 'You can save now and add more later.');
 }
 
 function showConflict(saved: FeedbackState) {
@@ -138,6 +142,7 @@ function saveDraft() {
 
 export function closeReport() {
   ++opened;
+  openedId = undefined;
   report = undefined;
   const held = document.activeElement;
   const inside = element('report').contains(held);
@@ -174,8 +179,9 @@ export function noticeAnswer(play: Play, state: FeedbackState) {
 const unsupported = 'This report uses a newer form than this page knows. Reload the page to get it. Nothing was sent.';
 const known = (state: FeedbackState) => state.questionnaire_version === 1 || state.questionnaire_version === 2;
 
-export async function openReport(play: Play, carried?: Values) {
+export async function openReport(play: Play, carried?: Values, saving?: Promise<void>) {
   const ticket = ++opened;
+  openedId = play.id;
   if (!element('report').contains(document.activeElement)) opener = document.activeElement;
   report = undefined;
   hideChoices();
@@ -188,6 +194,9 @@ export async function openReport(play: Play, carried?: Values) {
   element('report').scrollIntoView({ block: 'start' });
   element('report-title').focus({ preventScroll: true });
   try {
+    // Show the form immediately, then load the revision that includes the one-click rating.
+    await saving;
+    if (ticket !== opened) return;
     const saved = await readFeedback(play.id);
     if (ticket !== opened) return;
     if (!known(saved)) {
@@ -341,6 +350,7 @@ export function setUpReport(given: Hooks) {
   });
   form.addEventListener('submit', event => { event.preventDefault(); void submit(); });
   element('close-report').addEventListener('click', closeReport);
+  element('close-report-top').addEventListener('click', closeReport);
   element('restart').addEventListener('click', () => {
     if (report) void restart(draftName(report.play.id),
       { map_code: report.play.map_code, name: report.play.name, base: 0, values: values() });

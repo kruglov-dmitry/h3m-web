@@ -92,7 +92,7 @@ const phases = {
       await save(page);
       await button(page, 'Close').click();
       await button(page, 'Rampart').click();
-      await page.getByRole('button', { name: /^Generate another/ }).click();
+      await page.getByRole('button', { name: /^Generate new map/ }).click();
       await page.locator('#current-code').filter({ hasNotText: code }).waitFor();
       await page.locator('#adventure[data-state=ready]').waitFor();
       await page.locator('#current-town').filter({ hasText: 'Rampart' }).waitFor();

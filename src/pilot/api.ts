@@ -30,10 +30,11 @@ export type Outcome = 'won' | 'lost' | 'stopped' | 'in_progress' | 'load_failed'
 export type Answers = { [field: string]: string | number | string[] | undefined };
 export type FeedbackState = { questionnaire_version: number; revision: number; answers: Answers | null };
 
-// The service's address, set when the public page is built. Empty when page and service share one.
+// The same build uses the public service on its published origin and a same-origin API elsewhere.
 declare const __VALLEY_API__: string;
-export const remote = __VALLEY_API__ !== '';
-const base = `${__VALLEY_API__}/api`;
+declare const __VALLEY_PAGE__: string;
+export const remote = location.origin === __VALLEY_PAGE__;
+const base = `${remote ? __VALLEY_API__ : ''}/api`;
 
 export const codePattern = /^[A-HJ-NP-Z2-9]{10}$/;
 export const downloadUrl = (code: string) => `${base}/maps/${code}/download`;

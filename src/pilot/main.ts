@@ -25,7 +25,8 @@ const install = element<HTMLDetailsElement>('install');
 const towns = element('towns');
 const codeField = element<HTMLInputElement>('code');
 const removeDialog = element<HTMLDialogElement>('remove-dialog');
-const siteName = 'Valley Map Forge';
+const siteName = 'H3M Forge';
+const homeTitle = `${siteName} — Heroes III Random Map Generator`;
 
 // Both kinds of link open a map. A plain file host has no rewrites, so the public page shares the second.
 const asked = location.pathname.match(/^\/m\/([^/]+)\/?$/)?.[1] ?? new URLSearchParams(location.search).get('m');
@@ -145,7 +146,7 @@ function renderPane() {
   element('retry').hidden = !retry || busy || !element('prepare').hidden;
   element('pane-actions').hidden = !shown;
 
-  document.title = !leftLink && sharedCode && shared !== null ? `${shared?.name ?? mapNumber(sharedCode)} · ${siteName}` : siteName;
+  document.title = !leftLink && sharedCode && shared !== null ? `${shared?.name ?? mapNumber(sharedCode)} · ${siteName}` : homeTitle;
 }
 
 function render() {
@@ -460,10 +461,19 @@ function parseCode(text: string) {
 
 // ---- Wiring ----
 
-setUp({ saved, lost, changed: render, thanks: play => [
-  button('Tell us more', () => void openReport(play)),
-  button('Generate another map', () => void another(), undefined, 'primary'),
-] });
+setUp({ saved, lost, changed: render,
+  report: (play, saving) => {
+    if (openedFor() !== play.id) void openReport(play, undefined, saving);
+    else {
+      element('report').scrollIntoView({ block: 'start' });
+      element('report-title').focus({ preventScroll: true });
+    }
+  }, thanks: play => {
+    const generate = button('Generate new map', () => void another(), undefined, 'primary');
+    generate.title = element('generate-description').textContent!;
+    generate.setAttribute('aria-describedby', 'generate-description');
+    return [button('Tell us more', () => void openReport(play)), generate];
+  } });
 setUpReport({ saved, lost, join: (code, message) => begin(code, message) });
 
 element('prepare').addEventListener('click', () => void begin(undefined, undefined, town || undefined, opponentChoice()));
