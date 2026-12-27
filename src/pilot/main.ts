@@ -551,7 +551,7 @@ void ready.then(async listed => {
   render();
   // Collect a map whose answer was lost before the page was closed or reloaded.
   if (asked === null && unfinished()) {
-    // The backend pins an accepted key to its original release, even after rollback.
+    // The backend pins an accepted key to its original release, across release changes.
     void begin(undefined, 'Collecting the map you asked for…', unfinishedTown(), unfinishedOpponent());
   } else if (sharedCode && unfinished(sharedCode)) void begin(sharedCode);
   else if (asked === null && listed) firstMap();

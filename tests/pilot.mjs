@@ -497,14 +497,14 @@ const tests = {
     assert.equal(api.plays.length, 1);
     assert.equal(await field(page, 'Starting resources').inputValue(), 'very_strong');
   },
-  async 'AI pending custom request is collected after rollback to an older release'({ api, open }) {
+  async 'AI pending custom request is collected after a new release changes available levels'({ api, open }) {
     api.opponent = OPPONENT;
     const page = await open('/');
     await ready(page);
     await field(page, 'AI strength for the next map').selectOption('custom');
-    await field(page, 'Hero development').selectOption('strong');
+    await field(page, 'Hero development').selectOption('very_strong');
     let release;
-    api.faults.push({ method: 'POST', path: PLAYS, lose: true, after: state => { state.opponent = undefined; } },
+    api.faults.push({ method: 'POST', path: PLAYS, lose: true, after: state => { state.opponent = { ...OPPONENT, levels: OPPONENT_LEVELS.filter(level => level !== 'very_strong') }; } },
       { method: 'POST', path: PLAYS, hold: new Promise(done => { release = done; }) });
     const started = posted(api).length;
     await page.locator('#generate').click();
@@ -516,9 +516,10 @@ const tests = {
     const retries = posted(api).slice(started);
     assert.equal(new Set(retries.map(entry => entry.key)).size, 1);
     assert.ok(retries.every(entry => same(entry.body, retries[0].body)));
-    assert.equal(retries[0].body.opponent.categories.hero_development, 'strong');
+    assert.equal(retries[0].body.opponent.categories.hero_development, 'very_strong');
     assert.equal(api.plays.length, 2);
-    assert.equal(await page.locator('#opponent-choice').isVisible(), false);
+    assert.equal(await page.locator('#opponent-choice').isVisible(), true);
+    assert.equal(await field(page, 'AI strength for the next map').inputValue(), 'standard');
     assert.equal(await page.locator('#current-opponent summary').innerText(), 'AI strength: Custom');
   },
   async 'AI custom changes use a new key after a retryable failure'({ api, open }) {
