@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b111d">
+  <meta name="description" content="Original Heroes III maps, ready to download.">
+  <meta name="robots" content="noindex">
+  <!-- social -->
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <title>Valley Map Forge</title>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <span class="crest" aria-hidden="true"></span>
+      <div class="brand"><h1><a href="/">Valley Map Forge</a></h1><p>Original maps for Heroes III</p></div>
+      <button type="button" class="secondary" id="open-map"><span class="icon icon-open" aria-hidden="true"></span>Open map</button>
+    </header>
+
+    <div id="notice" class="notice" role="status" aria-label="Notice" hidden>
+      <p id="notice-text"></p>
+      <button type="button" class="secondary" id="notice-close">Dismiss</button>
+    </div>
+    <ul id="orphans" class="orphans" aria-label="Unsent answers" hidden></ul>
+
+    <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+      <div>
+        <h2 id="welcome-title">Welcome back, adventurer!</h2>
+        <p id="welcome-question"></p>
+        <p id="welcome-meta" class="meta"></p>
+      </div>
+      <div id="welcome-stars"></div>
+      <div class="actions" id="welcome-actions">
+        <button type="button" class="quiet" id="still-playing">Still playing</button>
+        <button type="button" class="quiet" id="did-not-play">Didn’t play</button>
+        <button type="button" class="quiet" id="remind-later">Remind me later</button>
+      </div>
+    </section>
+
+    <div class="forge" id="adventure" data-state="loading">
+      <figure class="vista">
+        <img id="preview" width="896" height="608" alt="" hidden>
+        <figcaption id="preview-caption" hidden>There is no picture of this map</figcaption>
+      </figure>
+      <section class="details" aria-labelledby="pane-title">
+        <h2 id="pane-title" tabindex="-1">New map</h2>
+        <p id="pane-note" hidden>Shared with you</p>
+        <span class="divider" aria-hidden="true"></span>
+
+        <dl class="facts" id="facts" aria-label="About this map">
+          <div><dt><span class="icon icon-size" aria-hidden="true"></span>Map size</dt><dd>Medium</dd></div>
+          <div><dt><span class="icon icon-players" aria-hidden="true"></span>Players</dt><dd>1 vs AI</dd></div>
+          <div id="fact-town" hidden><dt><span class="icon icon-town" aria-hidden="true"></span>Your town</dt><dd id="current-town"></dd></div>
+          <div><dt><span class="icon icon-version" aria-hidden="true"></span>Version</dt><dd>SoD / Complete</dd></div>
+        </dl>
+
+        <div id="before">
+          <button type="button" class="primary wide" id="prepare" hidden><span class="icon icon-random" aria-hidden="true"></span>Create a map</button>
+          <a class="button primary wide" id="download" download hidden><span class="icon icon-download" aria-hidden="true"></span>Download map</a>
+        </div>
+
+        <div id="after" hidden>
+          <details class="install" id="install">
+            <summary>How to install</summary>
+            <ol class="steps">
+              <li>Copy <strong id="step-file"></strong> into the <strong>Maps</strong> folder of Heroes III.</li>
+              <li>Start a new Single Scenario and pick <strong id="step-name"></strong>.</li>
+            </ol>
+          </details>
+          <div id="after-stars"></div>
+        </div>
+
+        <fieldset id="town-choice" hidden>
+          <legend>Town for the next map: <output id="town-chosen">Random</output></legend>
+          <div id="towns" class="towns"></div>
+        </fieldset>
+
+        <div class="actions" id="pane-actions">
+          <button type="button" class="secondary" id="generate"><span class="icon icon-random" aria-hidden="true"></span>Generate another</button>
+          <a class="button secondary" id="download-again" download hidden><span class="icon icon-download" aria-hidden="true"></span>Download again</a>
+          <button type="button" class="secondary" id="share"><span class="icon icon-share" aria-hidden="true"></span>Share</button>
+          <button type="button" class="quiet" id="tell-more" hidden>Tell us more</button>
+        </div>
+        <p class="map-code" id="map-id" hidden><span id="current-code"></span> · .h3m file</p>
+
+        <div class="progress-line">
+          <p id="status" role="status" aria-label="Map status"></p>
+          <p id="announce" class="unseen" role="status" aria-label="New map"></p>
+          <progress id="progress" aria-label="Working" hidden></progress>
+          <button type="button" class="secondary" id="retry" hidden>Try again</button>
+          <div id="share-fallback" hidden>
+            <label for="share-url">Copy this link</label>
+            <input id="share-url" readonly>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="report" id="report" aria-labelledby="report-title" hidden>
+      <h2 id="report-title" tabindex="-1">Tell us more</h2>
+      <p class="scope" id="report-state"></p>
+      <div id="report-stars"></div>
+      <form id="report-form" novalidate>
+        <fieldset id="report-fields">
+          <p class="optional">Every question is optional. Answer what you like and save.</p>
+          <fieldset data-field="outcome">
+            <legend>How did it go?</legend>
+            <div class="choices">
+              <label><input type="radio" name="outcome" value="won"><span>Won</span></label>
+              <label><input type="radio" name="outcome" value="lost"><span>Lost</span></label>
+              <label><input type="radio" name="outcome" value="in_progress"><span>Still playing</span></label>
+              <label><input type="radio" name="outcome" value="stopped"><span>Stopped playing</span></label>
+              <label><input type="radio" name="outcome" value="load_failed"><span>The map did not load</span></label>
+              <label><input type="radio" name="outcome" value="crashed"><span>The game crashed</span></label>
+              <label><input type="radio" name="outcome" value="not_played"><span>I didn’t play it</span></label>
+            </div>
+          </fieldset>
+          <div data-field="error_text">
+            <label for="error_text">Error message</label>
+            <textarea id="error_text" name="error_text" rows="2"></textarea>
+          </div>
+          <fieldset data-field="challenge">
+            <legend>How difficult was it?</legend>
+            <div class="choices five">
+              <label><input type="radio" name="challenge" value="much_too_easy"><span>Much too easy</span></label>
+              <label><input type="radio" name="challenge" value="too_easy"><span>Too easy</span></label>
+              <label><input type="radio" name="challenge" value="just_right"><span>Just right</span></label>
+              <label><input type="radio" name="challenge" value="too_hard"><span>Too hard</span></label>
+              <label><input type="radio" name="challenge" value="much_too_hard"><span>Much too hard</span></label>
+            </div>
+          </fieldset>
+          <details data-group="opinions">
+            <summary>What you liked and what to improve</summary>
+            <fieldset data-field="liked">
+              <legend>What did you enjoy?</legend>
+              <div class="choices four">
+              <label><input type="checkbox" name="liked" value="exploration"><span>Exploration</span></label>
+              <label><input type="checkbox" name="liked" value="monsters"><span>Monster encounters</span></label>
+              <label><input type="checkbox" name="liked" value="rewards"><span>Rewards</span></label>
+              <label><input type="checkbox" name="liked" value="resources"><span>Resource management</span></label>
+              <label><input type="checkbox" name="liked" value="layout"><span>Map layout</span></label>
+              <label><input type="checkbox" name="liked" value="looks"><span>Visual appearance</span></label>
+              <label><input type="checkbox" name="liked" value="enemy"><span>Enemy pressure</span></label>
+              <label><input type="checkbox" name="liked" value="choices"><span>Strategic choices</span></label>
+              </div>
+            </fieldset>
+            <fieldset data-field="improve">
+              <legend>What could be improved?</legend>
+              <div class="choices four">
+              <label><input type="checkbox" name="improve" value="exploration"><span>Exploration</span></label>
+              <label><input type="checkbox" name="improve" value="monsters"><span>Monster encounters</span></label>
+              <label><input type="checkbox" name="improve" value="rewards"><span>Rewards</span></label>
+              <label><input type="checkbox" name="improve" value="resources"><span>Resource management</span></label>
+              <label><input type="checkbox" name="improve" value="layout"><span>Map layout</span></label>
+              <label><input type="checkbox" name="improve" value="looks"><span>Visual appearance</span></label>
+              <label><input type="checkbox" name="improve" value="enemy"><span>Enemy pressure</span></label>
+              <label><input type="checkbox" name="improve" value="choices"><span>Strategic choices</span></label>
+              </div>
+            </fieldset>
+          </details>
+          <fieldset data-field="play_again">
+            <legend>Would you play another map like this?</legend>
+            <div class="choices">
+              <label><input type="radio" name="play_again" value="yes"><span>Yes</span></label>
+              <label><input type="radio" name="play_again" value="maybe"><span>Maybe</span></label>
+              <label><input type="radio" name="play_again" value="no"><span>No</span></label>
+            </div>
+          </fieldset>
+          <div data-field="comment">
+            <label for="comment">Anything else you would like to tell us?</label>
+            <textarea id="comment" name="comment" rows="3"></textarea>
+          </div>
+          <details id="details" data-group="advanced">
+            <summary>Details of your game</summary>
+            <div data-field="decision_or_reason">
+              <label for="decision_or_reason">A decision you remember, or why you stopped</label>
+              <textarea id="decision_or_reason" name="decision_or_reason" rows="2"></textarea>
+            </div>
+            <div data-field="guarded_places">
+              <label for="guarded_places">Guarded places that mattered</label>
+              <textarea id="guarded_places" name="guarded_places" rows="2"></textarea>
+            </div>
+            <div data-field="avoided_fights">
+              <label for="avoided_fights">Fights you avoided or put off</label>
+              <textarea id="avoided_fights" name="avoided_fights" rows="2"></textarea>
+            </div>
+            <fieldset data-field="shortages">
+              <legend>What did you run short of?</legend>
+              <div class="choices four">
+              <label><input type="checkbox" name="shortages" value="gold"><span>Gold</span></label>
+              <label><input type="checkbox" name="shortages" value="wood"><span>Wood</span></label>
+              <label><input type="checkbox" name="shortages" value="ore"><span>Ore</span></label>
+              <label><input type="checkbox" name="shortages" value="mercury"><span>Mercury</span></label>
+              <label><input type="checkbox" name="shortages" value="sulfur"><span>Sulfur</span></label>
+              <label><input type="checkbox" name="shortages" value="crystal"><span>Crystal</span></label>
+              <label><input type="checkbox" name="shortages" value="gems"><span>Gems</span></label>
+              </div>
+            </fieldset>
+            <div class="grid">
+              <div data-field="game_day">
+                <label for="game_day">Last game day</label>
+                <input id="game_day" name="game_day" inputmode="numeric" autocomplete="off" aria-describedby="game_day-help">
+                <small id="game_day-help">Counted from day 1. Month 1, week 2, day 3 is day 10.</small>
+              </div>
+              <div data-field="active_minutes">
+                <label for="active_minutes">Minutes played</label>
+                <input id="active_minutes" name="active_minutes" inputmode="numeric" autocomplete="off" aria-describedby="active_minutes-help">
+                <small id="active_minutes-help">Without breaks.</small>
+              </div>
+              <div data-field="idle_turns">
+                <label for="idle_turns">Turns with nothing to do</label>
+                <input id="idle_turns" name="idle_turns" inputmode="numeric" autocomplete="off" aria-describedby="idle_turns-help">
+                <small id="idle_turns-help">Enter 0 if there were none.</small>
+              </div>
+              <div data-field="interest_faded_day">
+                <label for="interest_faded_day">Day your interest faded</label>
+                <input id="interest_faded_day" name="interest_faded_day" inputmode="numeric" autocomplete="off" aria-describedby="interest_faded_day-help">
+                <small id="interest_faded_day-help">Leave blank if it never did.</small>
+              </div>
+              <div data-field="first_contact_day">
+                <label for="first_contact_day">Day you first met the enemy</label>
+                <input id="first_contact_day" name="first_contact_day" inputmode="numeric" autocomplete="off">
+              </div>
+              <div data-field="first_capture_day">
+                <label for="first_capture_day">Day you took an enemy town</label>
+                <input id="first_capture_day" name="first_capture_day" inputmode="numeric" autocomplete="off">
+              </div>
+              <div data-field="difficulty">
+                <label for="difficulty">Game difficulty setting</label>
+                <input id="difficulty" name="difficulty" autocomplete="off" aria-describedby="difficulty-help">
+                <small id="difficulty-help">For example Normal or 100%.</small>
+              </div>
+              <div data-field="game_build">
+                <label for="game_build">Game version</label>
+                <input id="game_build" name="game_build" autocomplete="off" aria-describedby="game_build-help">
+                <small id="game_build-help">For example Complete, HotA or ERA.</small>
+              </div>
+              <div data-field="mods">
+                <label for="mods">Mods</label>
+                <input id="mods" name="mods" autocomplete="off" aria-describedby="mods-help">
+                <small id="mods-help">For example HD Mod.</small>
+              </div>
+            </div>
+          </details>
+        </fieldset>
+        <div id="conflict" class="choice" role="group" aria-labelledby="conflict-title" hidden>
+          <p id="conflict-title"><strong>A different report was saved for this game, perhaps from another tab.</strong></p>
+          <p>The saved report says:</p>
+          <dl id="conflict-saved"></dl>
+          <div class="actions">
+            <button type="button" class="primary" id="keep-mine">Save my answers instead</button>
+            <button type="button" class="secondary" id="use-saved">Use the saved report</button>
+          </div>
+        </div>
+        <div id="rescue" class="choice" role="group" aria-label="Start a new report" hidden>
+          <p id="rescue-text"></p>
+          <button type="button" class="primary" id="restart">Start a new report</button>
+        </div>
+        <p id="report-status" role="status" aria-label="Report status"></p>
+        <div class="actions" id="report-actions">
+          <button type="submit" class="primary" id="save">Save answers</button>
+          <button type="button" class="secondary" id="close-report">Close</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="history" id="adventures" aria-labelledby="games-title" tabindex="-1" hidden>
+      <header>
+        <h2 id="games-title">My adventures</h2>
+        <details class="hint">
+          <summary aria-label="About this list" title="About this list">?</summary>
+          <p>This list belongs to this browser. If its cookies are cleared or expire, you can still open a map by its code and rate it again.</p>
+        </details>
+      </header>
+      <ul id="games" aria-labelledby="games-title"></ul>
+      <button type="button" class="secondary" id="more" hidden>Show older adventures</button>
+    </section>
+
+    <p class="purpose">Your ratings improve the next maps, even when you did not finish the game.</p>
+    <!-- public-about -->
+    <noscript>Enable JavaScript to get maps and rate them.</noscript>
+
+    <dialog id="code-dialog" aria-labelledby="code-title">
+      <form id="code-form" novalidate>
+        <h2 id="code-title">Open a map</h2>
+        <label for="code">Map code</label>
+        <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" placeholder="7RMK4PG2HT" aria-describedby="code-error">
+        <p id="code-error" role="alert"></p>
+        <div class="actions">
+          <button type="submit" class="primary">Open map</button>
+          <button type="button" class="secondary" data-close>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <h2 id="help-title">How to install</h2>
+      <ol class="steps">
+        <li>Copy <strong id="help-file"></strong> into the <strong>Maps</strong> folder of Heroes III, for example <code>C:\GOG Games\HoMM 3 Complete\Maps</code>.</li>
+        <li>Choose New Game, then Single Scenario.</li>
+        <li>Pick <strong id="help-name"></strong> and begin. You play Red.</li>
+      </ol>
+      <div class="actions"><button type="button" class="primary" data-close>Got it</button></div>
+    </dialog>
+    <dialog id="remove-dialog" aria-labelledby="remove-title">
+      <h2 id="remove-title">Remove this adventure?</h2>
+      <p id="remove-text"></p>
+      <div class="actions">
+        <button type="button" class="primary" id="remove-confirm">Remove from my list</button>
+        <button type="button" class="secondary" id="remove-erase">Remove and delete my answers</button>
+        <button type="button" class="secondary" data-close>Keep it</button>
+      </div>
+    </dialog>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

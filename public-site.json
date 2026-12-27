@@ -1,0 +1,8 @@
+{
+  "page": "https://h3m.dkruglov.com",
+  "api": "https://h3m-map-api.dkruglov.com",
+  "contact": "https://github.com/kruglov-dmitry/h3m-web/issues",
+  "session_days": "180",
+  "reports_kept": "until you remove them or the project ends",
+  "backup_days": "14"
+}

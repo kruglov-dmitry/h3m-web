@@ -1,0 +1,17 @@
+{
+  "name": "valley-map-forge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:pilot": "tsc --noEmit && vite build --config vite.pilot.config.js",
+    "dev:pilot": "vite --config vite.pilot.config.js",
+    "test:pilot": "node tests/pilot.mjs",
+    "build:public": "node tools/build-public.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  }
+}
