@@ -257,6 +257,10 @@ function renderTowns() {
 // Without the list the page works as it did before there was a choice.
 async function loadOptions() {
   const options = await readOptions().catch(() => undefined);
+  const version = element('generator-version');
+  const number = options?.profile_version;
+  version.hidden = typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1;
+  version.textContent = version.hidden ? '' : `· Generator v${number}`;
   if (!options) return undefined;
   townList = options.towns;
   const chosen = town || unfinishedTown() || '';

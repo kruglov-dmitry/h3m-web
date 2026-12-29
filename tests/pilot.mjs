@@ -53,7 +53,7 @@ const validAnswers = answers => Boolean(answers) && typeof answers === 'object' 
 
 async function mock() {
   const state = { sessions: new Set(), maps: new Map(), plays: [], keys: new Map(), log: [], violations: [], events: [],
-    faults: [], towns: [...TOWNS], reminderHours: 3, preview: true, clock: Date.parse('2026-12-24T11:00:00Z') };
+    faults: [], towns: [...TOWNS], reminderHours: 3, profileVersion: 15, preview: true, clock: Date.parse('2026-12-24T11:00:00Z') };
   const problem = (status, code, headers = {}) => ({ status, headers, json: { code, request_id: randomUUID() } });
   const mapInfo = code => {
     const { name, file_name, town, opponent } = state.maps.get(code);
@@ -127,7 +127,7 @@ async function mock() {
         'Content-Disposition': `attachment; filename="${map.file_name}"` } };
     }
     if (path === '/options' && method === 'GET')
-      return { status: 200, json: { towns: state.towns, reminder_hours: state.reminderHours, ...(state.opponent && { opponent: state.opponent }) } };
+      return { status: 200, json: { towns: state.towns, reminder_hours: state.reminderHours, profile_version: state.profileVersion, ...(state.opponent && { opponent: state.opponent }) } };
     if (!guest) return problem(401, 'session_required');
     if (path === '/plays' && method === 'GET') {
       if ([...url.searchParams.keys()].some(name => !['cursor', 'limit'].includes(name))) return violation('query');
@@ -402,6 +402,18 @@ const tests = {
     assert.equal(api.count('POST', PLAYS), 0);
     assert.equal(api.sessions.size, 0);
   },
+  async 'generator version follows the active profile'({ api, open }) {
+    const page = await open('/');
+    const version = page.locator('#generator-version');
+    await version.waitFor();
+    assert.match(await version.textContent(), /Generator v15$/);
+    api.profileVersion = 12;
+    await reloaded(page);
+    assert.match(await version.textContent(), /Generator v12$/);
+    api.profileVersion = undefined;
+    await reloaded(page);
+    assert.equal(await version.isVisible(), false);
+  },
   async 'a chosen town is asked for and named'({ api, open, shot }) {
     const page = await open('/');
     await ready(page);
@@ -569,6 +581,7 @@ const tests = {
     await ready(page);
     assert.equal(await page.locator('#town-choice').isVisible(), false);
     assert.equal(await page.locator('#notice').isVisible(), false);
+    assert.equal(await page.locator('#generator-version').isVisible(), false);
     assert.deepEqual(posted(api).at(-1).body, {});
   },
   async 'a town that cannot be chosen any more'({ api, open }) {

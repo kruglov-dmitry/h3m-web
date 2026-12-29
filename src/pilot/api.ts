@@ -105,7 +105,7 @@ function checkPlay(play: Play) {
 }
 
 export async function readOptions() {
-  const { data } = await call<{ towns: string[]; reminder_hours: number; opponent?: OpponentCapability }>('GET', '/options');
+  const { data } = await call<{ towns: string[]; reminder_hours: number; profile_version?: number; opponent?: OpponentCapability }>('GET', '/options');
   if (!Array.isArray(data.towns) || !data.towns.every(town => typeof town === 'string')) throw new ApiError(200, 'unknown');
   if (data.opponent) {
     const { levels, categories, presets } = data.opponent;
