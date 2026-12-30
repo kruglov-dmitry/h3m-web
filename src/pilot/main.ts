@@ -385,8 +385,10 @@ async function removePlay(play: Play, erase: boolean) {
 }
 
 // What the server now holds for a play.
-function saved(play: Play, state: FeedbackState) {
-  noticeAnswer(play, state);
+function saved(play: Play, state: FeedbackState, detailed = false) {
+  if (state.revision < play.feedback_revision ||
+    plays.some(item => item.id === play.id && item.feedback_revision > state.revision)) return;
+  if (!detailed) noticeAnswer(play, state);
   const answers = state.answers ?? {};
   for (const item of [play, ...plays.filter(other => other.id === play.id)]) {
     item.feedback_revision = state.revision;

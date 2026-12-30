@@ -78,6 +78,58 @@ const phases = {
       return { code: made, ...file };
     });
   },
+  // Disposable feedback-only acceptance, after first() has created a map.
+  async feedback() {
+    const read = page => page.evaluate(async map => {
+      const { items } = await (await fetch('/api/plays')).json();
+      const play = items.find(item => item.map_code === map);
+      const response = await fetch('/api/plays/' + play.id + '/feedback');
+      return { id: play.id, ...await response.json() };
+    }, code);
+    const text = 'Synthetic feedback save-status acceptance';
+    const original = await player('one', async page => {
+      await page.goto(origin);
+      await openReport(page, code);
+      await openDetails(page);
+      await page.getByLabel('A decision you remember, or why you stopped').fill(text);
+      await report(page).filter({ hasText: 'Unsaved answers — save to submit your feedback' }).waitFor();
+      const before = await read(page);
+      assert.equal(before.revision, 0);
+      assert.equal(before.answers, null);
+      return before.id;
+    });
+    await player('two', async page => {
+      await page.goto(`${origin}/m/${code}`);
+      await page.locator('#adventure[data-state=shared]').waitFor();
+      await download(page);
+      await page.locator('#after').waitFor();
+      await openReport(page, code);
+      await openDetails(page);
+      assert.equal(await page.getByLabel('A decision you remember, or why you stopped').inputValue(), '');
+      const own = await read(page);
+      assert.notEqual(own.id, original);
+      assert.equal(own.revision, 0);
+      assert.equal(own.answers, null);
+      assert.equal(await page.evaluate(async id => (await fetch('/api/plays/' + id + '/feedback')).status, original), 404);
+    });
+    await player('one', async page => {
+      await page.goto(origin);
+      await openReport(page, code);
+      await report(page).filter({ hasText: 'Unsaved answers — save to submit your feedback' }).waitFor();
+      assert.equal(await page.getByLabel('A decision you remember, or why you stopped').inputValue(), text);
+      await save(page);
+      const after = await read(page);
+      assert.equal(after.revision, 1);
+      assert.deepEqual(after.answers, { decision_or_reason: text });
+    });
+    await player('one', async page => {
+      await page.goto(origin);
+      await openReport(page, code);
+      assert.match(await page.locator('#report-state').innerText(), /Your answers are saved/);
+      assert.equal(await page.getByLabel('A decision you remember, or why you stopped').inputValue(), text);
+    });
+    return { revision: 1, guests: 2, recovered: true };
+  },
   // Release B: the first player returns, a second one joins the same map.
   async second() {
     const back = await player('one', async page => {

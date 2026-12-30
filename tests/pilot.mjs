@@ -1117,6 +1117,134 @@ const tests = {
     await save(page);
     assert.deepEqual(api.plays[0].answers, { outcome: 'load_failed', error_text: 'Could not load the scenario', game_build: 'Complete' });
   },
+  async 'unsaved answers are private until acknowledged and warn on close'({ api, open, shot }) {
+    const page = await open('/', { size: { width: 390, height: 844 } });
+    const map = await downloaded(page);
+    await tell(page);
+    await openDetails(page);
+    await decision(page).fill('Synthetic draft');
+    await reportStatus(page, 'Unsaved answers — save to submit your feedback');
+    assert.match(await page.locator('#report-state').innerText(), /Unsaved answers/);
+    await shot(page, 'feedback-unsaved-mobile');
+    assert.equal(api.count('PUT', FEEDBACK), 0);
+    assert.equal(api.plays[0].answers ?? null, null);
+    assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
+    const other = await open('/m/' + map, { fresh: true });
+    await other.locator('#pane-title').filter({ hasText: api.maps.get(map).name }).waitFor();
+    await download(other);
+    await other.locator('#after').waitFor();
+    await tell(other);
+    await openDetails(other);
+    assert.equal(await decision(other).inputValue(), '');
+    assert.equal(api.plays.length, 2);
+    page.once('dialog', async dialog => {
+      assert.equal(dialog.type(), 'confirm');
+      await dialog.dismiss();
+    });
+    await button(page, 'Close report').click();
+    assert.equal(await decision(page).inputValue(), 'Synthetic draft');
+    page.once('dialog', dialog => dialog.accept());
+    await button(page, 'Close report').click();
+    await tell(page);
+    await reportStatus(page, 'restored');
+    api.faults.push({ method: 'PUT', path: FEEDBACK, before: [503, 'unavailable'] });
+    await button(page, 'Save answers').click();
+    await reportStatus(page, 'Not saved');
+    await shot(page, 'feedback-error-mobile');
+    assert.equal(await decision(page).inputValue(), 'Synthetic draft');
+    await save(page);
+    await shot(page, 'feedback-saved-mobile');
+    assert.equal(api.plays[0].answers.decision_or_reason, 'Synthetic draft');
+    assert.equal(api.plays[0].feedback_revision, 1);
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
+    await button(page, 'Close report').click();
+    await tell(page);
+    assert.match(await page.locator('#report-state').innerText(), /Your answers are saved/);
+    await openDetails(page);
+    await decision(page).fill('Changed');
+    await reportStatus(page, 'Unsaved answers');
+    await decision(page).fill('Synthetic draft');
+    assert.match(await page.locator('#report-state').innerText(), /Your answers are saved/);
+    await button(page, 'Close report').click();
+    assert.equal(await page.locator('#report').isVisible(), false);
+  },
+  async 'unsaved edits during a save survive its older response'({ api, open }) {
+    const page = await open('/');
+    await downloaded(page);
+    await tell(page);
+    await openDetails(page);
+    await decision(page).fill('First snapshot');
+    let release;
+    api.faults.push({ method: 'PUT', path: FEEDBACK, hold: new Promise(done => { release = done; }) });
+    await button(page, 'Save answers').click();
+    await until(() => api.count('PUT', FEEDBACK) === 1);
+    await reportStatus(page, 'Saving');
+    await decision(page).fill('Second snapshot');
+    release();
+    await page.locator('#save:enabled').waitFor();
+    await reportStatus(page, 'Unsaved answers');
+    assert.equal(api.plays[0].answers.decision_or_reason, 'First snapshot');
+    assert.equal(await decision(page).inputValue(), 'Second snapshot');
+    await reloaded(page);
+    await tell(page);
+    await reportStatus(page, 'restored');
+    assert.equal(await decision(page).inputValue(), 'Second snapshot');
+    await save(page);
+    assert.equal(api.plays[0].answers.decision_or_reason, 'Second snapshot');
+    assert.equal(api.plays[0].feedback_revision, 2);
+  },
+  async 'unsaved edits survive closing and reopening during a save'({ api, open }) {
+    const page = await open('/');
+    await downloaded(page);
+    await tell(page);
+    await openDetails(page);
+    await decision(page).fill('Sent snapshot');
+    let release;
+    api.faults.push({ method: 'PUT', path: FEEDBACK, hold: new Promise(done => { release = done; }) });
+    await button(page, 'Save answers').click();
+    await until(() => api.count('PUT', FEEDBACK) === 1);
+    await decision(page).fill('Kept after close');
+    page.once('dialog', dialog => dialog.accept());
+    await button(page, 'Close report').click();
+    await page.locator('#tell-more').click();
+    release();
+    await page.locator('#report-fields:enabled').waitFor();
+    await reportStatus(page, 'restored');
+    assert.equal(await decision(page).inputValue(), 'Kept after close');
+    assert.equal(api.plays[0].answers.decision_or_reason, 'Sent snapshot');
+    await save(page);
+    assert.equal(api.plays[0].answers.decision_or_reason, 'Kept after close');
+    assert.equal(api.plays[0].feedback_revision, 2);
+  },
+  async 'unsaved detailed edits survive a newer rating response'({ api, open }) {
+    const page = await open('/');
+    await downloaded(page);
+    await tell(page);
+    await openDetails(page);
+    await decision(page).fill('Before new rating');
+    let release, acknowledged;
+    const hold = new Promise(done => { release = done; });
+    const received = new Promise(done => { acknowledged = done; });
+    await page.route('**/api/plays/*/feedback', async route => {
+      if (route.request().method() !== 'PUT' || api.count('PUT', FEEDBACK) > 0) return route.continue();
+      const response = await route.fetch();
+      acknowledged();
+      await hold;
+      await route.fulfill({ response });
+    });
+    await button(page, 'Save answers').click();
+    await received;
+    await decision(page).fill('After new rating');
+    await star(page, '#report-stars', 'Excellent').click();
+    await until(() => api.plays[0].feedback_revision === 2);
+    await note(page, '#report-stars').filter({ hasText: 'Thank you!' }).waitFor();
+    release();
+    await page.locator('#save:enabled').waitFor();
+    await reportStatus(page, 'Unsaved answers');
+    await save(page);
+    assert.deepEqual(api.plays[0].answers, { decision_or_reason: 'After new rating', enjoyment: 5 });
+    assert.equal(api.plays[0].feedback_revision, 3);
+  },
   async 'an unsaved change survives a reload'({ api, open }) {
     const page = await open('/');
     await downloaded(page);

@@ -226,6 +226,7 @@ summary { cursor: pointer; font-weight: bold; color: var(--gold); }
 .report { width: min(900px, 100%); margin: 16px auto 0; padding: 4px 14px; }
 .report-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .scope { margin: 4px 0 10px; color: var(--soft); font-size: .95rem; }
+#report-state.unsaved { font-weight: bold; color: var(--text); }
 #report-stars:not(:empty) { margin-bottom: 12px; }
 form, #report-fields { display: grid; gap: 16px; }
 .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

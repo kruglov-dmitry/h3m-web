@@ -11,7 +11,7 @@ const draftName = (id: string) => `draft:${id}`;
 const oldName = (code: string) => `Valley ${code}`; // Drafts from before maps had names.
 
 type Hooks = {
-  saved(play: Play, state: FeedbackState): void;
+  saved(play: Play, state: FeedbackState, detailed?: boolean): void;
   lost(error: unknown): Promise<boolean>;
   join(code: string, message: string): Promise<Play | undefined>;
 };
@@ -22,10 +22,22 @@ const fieldset = element<HTMLFieldSetElement>('report-fields');
 const status = element('report-status');
 
 // carried holds a rating from an old draft, which the form itself cannot show.
-type Report = { play: Play; base: number; saved: FeedbackState; carried: Values };
+type Report = {
+  play: Play;
+  base: number;
+  saved: FeedbackState;
+  carried: Values;
+  baseline: Values;
+  lastDraft?: Draft;
+  rating?: FeedbackState;
+  uncertain?: boolean;
+};
 let report: Report | undefined;
 let opener: Element | null = null;
 let openedId: string | undefined;
+let openingDraft = false;
+let warningInstalled = false;
+const pending = new Map<string, Promise<void>>();
 let opened = 0; // Ignores the answer of a report that was closed or replaced meanwhile.
 
 export const openedFor = () => openedId;
@@ -42,7 +54,7 @@ export function renderOrphans() {
     buttons.className = 'actions';
     buttons.append(
       button('Start a new report', () => void restart(name, draft), `Start a new report for ${map}`),
-      button('Discard', () => { remove(name); renderOrphans(); }, `Discard answers for ${map}`));
+      button('Discard', () => { remove(name); updateWarning(); renderOrphans(); }, `Discard answers for ${map}`));
     row.append(text, buttons);
     return [row];
   });
@@ -70,10 +82,11 @@ export function orphan() {
 export function forget(id: string) {
   remove(draftName(id));
   remove(unsentName(id));
+  updateWarning();
 }
 
-function lock(on: boolean) {
-  fieldset.disabled = on;
+function lock(on: boolean, fields = on) {
+  fieldset.disabled = fields;
   for (const id of ['save', 'keep-mine', 'use-saved']) element<HTMLButtonElement>(id).disabled = on;
 }
 
@@ -102,18 +115,59 @@ function fill(values: Values) {
   fitForm();
 }
 
-function showState() {
+const unsaved = 'Unsaved answers — save to submit your feedback';
+
+function dirty() {
+  if (!report) return openingDraft;
+  if (report.uncertain) return true;
+  const current = values();
+  try {
+    if (!same(toAnswers(form, current, report.saved.answers),
+      toAnswers(form, report.baseline, report.saved.answers))) return true;
+    return Object.entries(current).some(([name, value]) =>
+      !applies(name, current.outcome) && value !== (report!.baseline[name] ?? ''));
+  } catch { return true; }
+}
+
+function beforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+function updateWarning() {
+  const atRisk = dirty() || Boolean(report && pending.has(report.play.id)) || (!persistent() && names('draft:').length > 0);
+  if (atRisk === warningInstalled) return;
+  if (atRisk) window.addEventListener('beforeunload', beforeUnload);
+  else window.removeEventListener('beforeunload', beforeUnload);
+  warningInstalled = atRisk;
+}
+
+function mayLeave() {
+  return (!dirty() && !(report && pending.has(report.play.id))) || window.confirm('You have unsaved answers. Leave this report without submitting them?');
+}
+
+function showState(saving = report && pending.has(report.play.id)) {
   if (!report) return;
   const answers = report.saved.answers ?? {};
   const detailed = Object.keys(answers).some(name => name !== 'enjoyment');
-  element('report-state').textContent = `${report.play.name} · ` + (detailed
+  const changed = dirty();
+  const state = saving ? 'Saving answers…' : changed ? unsaved : detailed
     ? 'Your answers are saved. You can change them at any time.'
-    : answers.enjoyment ? 'Your rating is saved. You can add details below.' : 'You can save now and add more later.');
+    : answers.enjoyment ? 'Your rating is saved. You can add details below.' : 'You can save now and add more later.';
+  element('report-state').textContent = report.play.name + ' · ' + state;
+  element('report-state').classList.toggle('unsaved', changed);
+  updateWarning();
 }
 
 function showConflict(saved: FeedbackState) {
   if (!report) return;
   report.saved = saved;
+  report.uncertain = false;
+  const current = values();
+  setValues(form, fromAnswers(saved.answers));
+  report.baseline = getValues(form);
+  setValues(form, current);
+  showState(false);
   element('conflict-saved').replaceChildren(...describe(form, saved.answers).flatMap(([name, value]) => {
     const term = document.createElement('dt'), detail = document.createElement('dd');
     term.textContent = name;
@@ -135,15 +189,19 @@ const values = () => ({ ...getValues(form), ...report?.carried });
 
 function saveDraft() {
   if (!report) return;
-  write(draftName(report.play.id), { map_code: report.play.map_code, name: report.play.name, base: report.base,
-    values: values(), orphan: !element('rescue').hidden });
+  report.lastDraft = { map_code: report.play.map_code, name: report.play.name, base: report.base,
+    values: values(), orphan: !element('rescue').hidden };
+  write(draftName(report.play.id), report.lastDraft);
+  updateWarning();
   if (!persistent()) status.textContent = 'This browser does not let the page keep a draft. Save before you leave.';
 }
 
 export function closeReport() {
   ++opened;
   openedId = undefined;
+  openingDraft = false;
   report = undefined;
+  updateWarning();
   const held = document.activeElement;
   const inside = element('report').contains(held);
   element('report').hidden = true;
@@ -163,6 +221,10 @@ export function noticeAnswer(play: Play, state: FeedbackState) {
     write(draftName(id), { ...draft, base: state.revision, values: rest });
   }
   if (report?.play.id !== id) return;
+  if (state.revision > report.saved.revision + 1 && pending.has(id)) {
+    report.rating = state;
+    return;
+  }
   delete report.carried.enjoyment;
   if (report.base === before && state.revision === before + 1) {
     const shown = getValues(form);
@@ -172,6 +234,11 @@ export function noticeAnswer(play: Play, state: FeedbackState) {
     }
     report.base = state.revision;
     report.saved = state;
+    report.baseline.outcome = outcome;
+    delete report.baseline.enjoyment;
+    if (dirty()) saveDraft();
+    else if (!pending.has(id) && JSON.stringify(draft) === JSON.stringify(report.lastDraft))
+      remove(draftName(id));
     showState();
   }
 }
@@ -180,22 +247,32 @@ const unsupported = 'This report uses a newer form than this page knows. Reload 
 const known = (state: FeedbackState) => state.questionnaire_version === 1 || state.questionnaire_version === 2;
 
 export async function openReport(play: Play, carried?: Values, saving?: Promise<void>) {
+  if (!carried && report?.play.id === play.id && (dirty() || pending.has(play.id))) {
+    element('report').scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (!carried && !mayLeave()) return;
   const ticket = ++opened;
   openedId = play.id;
   if (!element('report').contains(document.activeElement)) opener = document.activeElement;
   report = undefined;
+  const local = carried ?? read<Draft>(draftName(play.id))?.values;
+  openingDraft = Boolean(local);
+  updateWarning();
   hideChoices();
   lock(true);
-  element('report-state').textContent = play.name;
+  element('report-state').textContent = play.name + (local ? ' · ' + unsaved : '');
+  element('report-state').classList.toggle('unsaved', Boolean(local));
   element('report-stars').replaceChildren(stars('report', play, 'How much did you enjoy this map?', false));
   status.textContent = 'Opening your report…';
-  fill({});
+  fill(local ?? {});
   element('report').hidden = false;
   element('report').scrollIntoView({ block: 'start' });
   element('report-title').focus({ preventScroll: true });
   try {
     // Show the form immediately, then load the revision that includes the one-click rating.
     await saving;
+    await pending.get(play.id);
     if (ticket !== opened) return;
     const saved = await readFeedback(play.id);
     if (ticket !== opened) return;
@@ -204,30 +281,33 @@ export async function openReport(play: Play, carried?: Values, saving?: Promise<
       return;
     }
     const draft = carried ? { base: 0, values: carried } : read<Draft>(draftName(play.id));
-    report = { play, base: saved.revision, saved, carried: {} };
+    openingDraft = false;
+    report = { play, base: saved.revision, saved, carried: {}, baseline: {} };
     lock(false);
     status.textContent = '';
     const stored = fromAnswers(saved.answers);
     delete stored.enjoyment;
+    fill(stored);
+    report.baseline = getValues(form);
     if (draft?.values.enjoyment) report.carried.enjoyment = draft.values.enjoyment;
     fill({ ...stored, ...draft?.values });
     showState();
     if (!draft) return;
-    let unchanged = false;
-    try { unchanged = same(toAnswers(form, draft.values, saved.answers), saved.answers ?? {}); } catch { /* Unfinished. */ }
-    if (unchanged) {
+    if (!dirty()) {
       remove(draftName(play.id));
       report.carried = {};
+      showState();
       return;
     }
     report.base = draft.base;
     saveDraft();
     if (draft.base !== saved.revision) showConflict(saved);
-    else status.textContent = 'Your unsaved answers were restored. Save them to send.';
+    else if (persistent()) status.textContent = unsaved + '. Your draft was restored.';
   } catch (error) {
     if (ticket !== opened) return;
     status.textContent = error instanceof ApiError && error.code === 'not_found'
       ? 'This adventure is no longer available. It may have been removed in another tab.' : explain(error);
+    if (openingDraft) status.textContent += ' Your unsaved draft is still here. Reopen this report to retry.';
     if (await hooks.lost(error) && ticket === opened) closeReport();
   }
 }
@@ -244,18 +324,45 @@ function showRescue(text: string) {
 const thanks = (answers: Answers | null) => answers?.outcome === 'in_progress'
   ? 'Answers saved. Come back and update them when you finish.' : 'Answers saved. Thank you!';
 
-function accept(state: FeedbackState) {
+function accept(state: FeedbackState, snapshot?: Values) {
   if (!report) return;
   report.saved = state;
+  report.uncertain = false;
   report.base = state.revision;
-  report.carried = {};
-  remove(draftName(report.play.id));
+  // Build the acknowledged projection without losing any edits made during the request.
+  const current = values();
+  const stored = fromAnswers(state.answers);
+  setValues(form, stored);
+  report.baseline = getValues(form);
+  setValues(form, current);
+  if (!snapshot || current.enjoyment === snapshot.enjoyment) delete report.carried.enjoyment;
+  // Fields hidden by the submitted outcome were intentionally excluded from that submission.
+  // Keep later edits to those fields dirty, and retain the submitted snapshot in the form.
+  if (snapshot) for (const [name, value] of Object.entries(snapshot))
+    if (!applies(name, snapshot.outcome)) report.baseline[name] = value;
   hideChoices();
-  showState();
-  hooks.saved(report.play, state);
+  if (dirty()) saveDraft();
+  else {
+    const draft = read<Draft>(draftName(report.play.id));
+    if (!snapshot || !draft || JSON.stringify(draft) === JSON.stringify(report.lastDraft))
+      remove(draftName(report.play.id));
+  }
+  showState(false);
+  hooks.saved(report.play, state, true);
 }
 
-async function submit() {
+function submit() {
+  if (!report || pending.has(report.play.id)) return;
+  const id = report.play.id;
+  const work = send().finally(() => {
+    pending.delete(id);
+    if (report?.play.id === id) showState(false);
+    else updateWarning();
+  });
+  pending.set(id, work);
+}
+
+async function send() {
   if (!report || fieldset.disabled) return;
   clearErrors();
   let answers: Answers;
@@ -277,21 +384,42 @@ async function submit() {
     return;
   }
   const ticket = opened;
+  const snapshot = values();
+  const submitted = report;
   saveDraft();
-  lock(true);
+  lock(true, false);
+  showState(true);
   status.textContent = 'Saving…';
   try {
     const saved = await saveFeedback(play.id, base, answers);
     if (ticket !== opened) {
-      remove(draftName(play.id));
-      hooks.saved(play, saved);
+      const draft = read<Draft>(draftName(play.id));
+      if (draft?.base === base && !draft.orphan && JSON.stringify(draft) === JSON.stringify(submitted.lastDraft)) {
+        if (JSON.stringify(draft.values) === JSON.stringify(snapshot)) remove(draftName(play.id));
+        else write(draftName(play.id), { ...draft, base: saved.revision });
+      }
+      hooks.saved(play, saved, true);
       return;
     }
-    accept(saved);
-    status.textContent = thanks(answers);
+    const rating = report.rating ?? report.saved;
+    delete report.rating;
+    if (rating.revision > saved.revision) {
+      const { enjoyment: _rating, outcome: _outcome, ...newerDetails } = rating.answers ?? {};
+      const { enjoyment: _oldRating, outcome: _oldOutcome, ...sentDetails } = saved.answers ?? {};
+      if (!same(newerDetails, sentDetails)) {
+        showConflict(rating);
+        return;
+      }
+      // A star update reached the server after this PUT, but its response arrived first.
+      const current = getValues(form);
+      if (current.outcome === snapshot.outcome)
+        setValues(form, { ...current, outcome: String(rating.answers?.outcome ?? '') });
+      fitForm();
+      accept(rating, snapshot);
+    } else accept(saved, snapshot);
+    status.textContent = dirty() ? (persistent() ? unsaved : 'Unsaved answers — save before you leave. This browser does not let the page keep a draft.') : thanks(answers);
   } catch (error) {
     if (ticket !== opened) return;
-    lock(false);
     const code = error instanceof ApiError ? error.code : '';
     if (code === 'session_required') {
       const had = hadSession();
@@ -302,8 +430,11 @@ async function submit() {
     } else if (code === 'not_found') {
       showRescue(`This adventure is no longer in your list. You can send these answers as a new report on ${play.name}.`);
     } else if (code === 'stale_revision' || code === 'version_conflict') {
-      await resolveStale(play, ticket, answers);
+      await resolveStale(play, ticket, answers, snapshot);
     } else {
+      // A network failure can occur after the server committed the submitted snapshot.
+      // Even a later edit that reverts to the old baseline needs acknowledgement again.
+      if (code !== 'invalid_input' && !same(answers, report.saved.answers)) report.uncertain = true;
       status.textContent = code === 'invalid_input'
         ? 'The server did not accept these answers. Check them and save again.'
         : `Not saved. ${explain(error)} Your answers are still here.`;
@@ -313,14 +444,14 @@ async function submit() {
   }
 }
 
-async function resolveStale(play: Play, ticket: number, answers: Answers) {
+async function resolveStale(play: Play, ticket: number, answers: Answers, snapshot: Values) {
   try {
     const saved = await readFeedback(play.id);
     if (ticket !== opened) return;
     if (!known(saved)) status.textContent = unsupported;
     else if (same(answers, saved.answers)) {
-      accept(saved);
-      status.textContent = thanks(answers);
+      accept(saved, snapshot);
+      status.textContent = dirty() ? (persistent() ? unsaved : 'Unsaved answers — save before you leave. This browser does not let the page keep a draft.') : thanks(answers);
     } else showConflict(saved);
   } catch (error) {
     if (ticket === opened) status.textContent = `Not saved. ${explain(error)} Your answers are still here.`;
@@ -346,11 +477,20 @@ export function setUpReport(given: Hooks) {
   form.addEventListener('input', () => {
     clearErrors();
     fitForm();
-    saveDraft();
+    if (dirty() || (report && pending.has(report.play.id))) {
+      status.textContent = pending.has(report!.play.id) ? 'Saving earlier answers… ' + unsaved : unsaved;
+      saveDraft();
+    } else if (report) {
+      const draft = read<Draft>(draftName(report.play.id));
+      if (JSON.stringify(draft) === JSON.stringify(report.lastDraft)) remove(draftName(report.play.id));
+      status.textContent = Object.keys(report.saved.answers ?? {}).some(name => name !== 'enjoyment')
+        ? 'Your answers are saved.' : report.saved.answers?.enjoyment ? 'Your rating is saved.' : 'No answers to save yet.';
+    }
+    showState();
   });
   form.addEventListener('submit', event => { event.preventDefault(); void submit(); });
-  element('close-report').addEventListener('click', closeReport);
-  element('close-report-top').addEventListener('click', closeReport);
+  element('close-report').addEventListener('click', () => { if (mayLeave()) closeReport(); });
+  element('close-report-top').addEventListener('click', () => { if (mayLeave()) closeReport(); });
   element('restart').addEventListener('click', () => {
     if (report) void restart(draftName(report.play.id),
       { map_code: report.play.map_code, name: report.play.name, base: 0, values: values() });
