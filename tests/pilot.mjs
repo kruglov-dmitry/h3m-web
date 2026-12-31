@@ -1680,7 +1680,7 @@ const tests = {
     for (const file of files.filter(file => !['.png', '.webp'].includes(extname(file.name)))) {
       let content = await readFile(resolve(file.parentPath, file.name), 'utf8');
       for (const url of [site.page, site.api, site.contact]) content = content.replaceAll(url, '');
-      const found = banned.exec(content);
+      const found = banned.exec(content.replace(/\bprofile_version\b/g, '')); // The field behind the version label.
       assert.equal(found?.[0], undefined, file.name);
     }
     const html = await readFile(resolve(dist, 'index.html'), 'utf8');

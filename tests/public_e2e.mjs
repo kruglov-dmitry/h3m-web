@@ -157,7 +157,7 @@ const phases = {
       await page.goto(site);
       await openReport(page, code);
       assert.equal(await note(page).inputValue(), text);
-      await reportStatus(page, 'Your unsaved answers were restored');
+      await reportStatus(page, 'Unsaved answers — save to submit your feedback. Your draft was restored.');
       await save(page);
       return { restored: true };
     });
