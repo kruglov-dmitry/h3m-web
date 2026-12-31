@@ -12,8 +12,10 @@ const { VALLEY_ORIGIN: origin, VALLEY_STATE: state, VALLEY_EXPIRE: expire, CHROM
 const [phase, code] = process.argv.slice(2);
 
 async function player(name, body) {
+  // The flag, not ignoreHTTPSErrors: that one covers a page's requests but not its downloads. Chrome may drop its
+  // connections just after it starts, and a download that then opens a new one is cancelled for the test certificate.
   const context = await chromium.launchPersistentContext(join(state, name), {
-    executablePath: CHROME_EXECUTABLE || undefined, headless: true, ignoreHTTPSErrors: true, acceptDownloads: true,
+    executablePath: CHROME_EXECUTABLE || undefined, headless: true, acceptDownloads: true, args: ['--ignore-certificate-errors'],
   });
   context.setDefaultTimeout(15_000);
   try {
